@@ -27,7 +27,7 @@ if ! echo "$VER" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$'; then
 fi
 
 APK="app/build/outputs/apk/release/app-release.apk"
-ARCHIVE_DIR="/sdcard/Document-Mr.Song/Operit/笔记本-Notebook/v$VER"
+ARCHIVE_DIR="${MORI_ARCHIVE_DIR:-$HOME/mori-archive}/v$VER"
 
 step(){ echo; echo "=== $* ==="; }
 

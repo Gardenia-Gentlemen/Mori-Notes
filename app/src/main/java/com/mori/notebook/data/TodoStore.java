@@ -51,14 +51,8 @@ public class TodoStore {
         try {
             if (tree != null) {
                 text = StoreFile.read(app, tree, StoreFile.NAME_TODO);
-            } else if (defaultFile.exists()) {
-                try (InputStream in = new FileInputStream(defaultFile)) {
-                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
-                    byte[] buf = new byte[8192];
-                    int len;
-                    while ((len = in.read(buf)) > 0) bos.write(buf, 0, len);
-                    text = new String(bos.toByteArray(), StandardCharsets.UTF_8);
-                }
+            } else {
+                text = LocalStore.readText(defaultFile);
             }
         } catch (Exception ignored) {
         }
@@ -80,9 +74,7 @@ public class TodoStore {
             if (tree != null) {
                 StoreFile.write(app, tree, StoreFile.NAME_TODO, data);
             } else {
-                try (FileOutputStream out = new FileOutputStream(defaultFile)) {
-                    out.write(data.getBytes(StandardCharsets.UTF_8));
-                }
+                LocalStore.writeText(defaultFile, data);
             }
         } catch (Exception ignored) {
         }

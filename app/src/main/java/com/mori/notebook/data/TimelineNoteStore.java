@@ -33,12 +33,9 @@ public class TimelineNoteStore {
     private void load() {
         items.clear();
         if (!file.exists()) return;
-        try (FileInputStream in = new FileInputStream(file)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int len;
-            while ((len = in.read(buf)) > 0) out.write(buf, 0, len);
-            String text = out.toString(StandardCharsets.UTF_8.name());
+        try {
+            String text = LocalStore.readText(file);
+            if (text == null || text.trim().isEmpty()) return;
             JSONArray arr = new JSONArray(text);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
@@ -52,9 +49,7 @@ public class TimelineNoteStore {
         try {
             JSONArray arr = new JSONArray();
             for (TimelineNote n : items) arr.put(n.toJson());
-            try (FileOutputStream out = new FileOutputStream(file)) {
-                out.write(arr.toString().getBytes(StandardCharsets.UTF_8));
-            }
+            LocalStore.writeText(file, arr.toString());
         } catch (Exception ignored) {
         }
     }
