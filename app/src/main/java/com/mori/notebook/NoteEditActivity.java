@@ -70,6 +70,7 @@ public class NoteEditActivity extends BaseActivity {
         et = findViewById(R.id.et_content);
         previewScroll = findViewById(R.id.scroll_preview);
         previewText = findViewById(R.id.tv_preview);
+        previewText.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         tvCount = findViewById(R.id.tv_count);
         et.setText(note.content == null ? "" : note.content);
         etTitle = findViewById(R.id.et_title);
@@ -77,6 +78,7 @@ public class NoteEditActivity extends BaseActivity {
         attachUndo();
         updateCount();
         restoreDraftIfAny();
+        locateHighlight();
         getOnBackPressedDispatcher().addCallback(this,
                 new androidx.activity.OnBackPressedCallback(true) {
                     @Override
@@ -114,6 +116,10 @@ public class NoteEditActivity extends BaseActivity {
                 showOutline();
                 return true;
             }
+            if (item.getItemId() == R.id.action_link) {
+                showBacklinkDialog();
+                return true;
+            }
             if (item.getItemId() == R.id.action_image) {
                 try {
                     imagePicker.launch("image/*");
@@ -136,6 +142,87 @@ public class NoteEditActivity extends BaseActivity {
         }
         int lines = s.isEmpty() ? 0 : s.split("\n", -1).length;
         tvCount.setText(chars + " 字 · " + lines + " 行");
+    }
+
+    /** v1.12：从搜索结果进入时，选中首个命中并滚动到可见位置 */
+    private void locateHighlight() {
+        final String key = getIntent().getStringExtra("highlight");
+        if (TextUtils.isEmpty(key) || et == null) return;
+        final String body = et.getText().toString();
+        if (body.isEmpty()) return;
+        int idx = body.toLowerCase().indexOf(key.toLowerCase());
+        if (idx < 0) return;
+        final int start = idx;
+        final int end = Math.min(body.length(), idx + key.length());
+        if (previewMode) setPreviewMode(false);
+        et.post(() -> {
+            try {
+                et.requestFocus();
+                et.setSelection(start, end);
+                android.text.Layout layout = et.getLayout();
+                if (layout != null) {
+                    int line = layout.getLineForOffset(start);
+                    int y = layout.getLineTop(line);
+                    int h = et.getHeight();
+                    if (h > 0) et.scrollTo(0, Math.max(0, y - h / 3));
+                }
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    /** v1.12 双链：查看反向链接 / 插入 [[笔记标题]] */
+    private void showBacklinkDialog() {
+        String title = etTitle == null ? "" : etTitle.getText().toString().trim();
+        List<Note> bl = TextUtils.isEmpty(title) ? new ArrayList<>() : store.backlinks(title);
+        final List<String> ids = new ArrayList<>();
+        final List<String> names = new ArrayList<>();
+        for (Note n : bl) {
+            ids.add(n.id);
+            names.add(TextUtils.isEmpty(n.title) ? "（无标题）" : n.title);
+        }
+        MaterialAlertDialogBuilder b = new MaterialAlertDialogBuilder(this)
+                .setTitle(TextUtils.isEmpty(title) ? "双向链接"
+                        : "反向链接（" + names.size() + "）")
+                .setNegativeButton("关闭", null);
+        if (names.isEmpty()) {
+            b.setMessage("还没有其他笔记链接到这篇。\n在正文里写 [[标题]] 即可链接到别的笔记。");
+        } else {
+            b.setItems(names.toArray(new String[0]), (d, which) -> {
+                Intent it = new Intent(this, NoteEditActivity.class);
+                it.putExtra("note_id", ids.get(which));
+                startActivity(it);
+            });
+        }
+        b.setPositiveButton("插入链接", (d, w) -> pickNoteToLink());
+        b.show();
+    }
+
+    /** 选一篇笔记，把 [[标题]] 插到光标处 */
+    private void pickNoteToLink() {
+        List<Note> list = new ArrayList<>();
+        for (Note n : store.getNotes()) {
+            if (note != null && n.id.equals(note.id)) continue;
+            if (TextUtils.isEmpty(n.title)) continue;
+            list.add(n);
+        }
+        if (list.isEmpty()) {
+            Toast.makeText(this, "没有可链接的笔记", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] items = new String[list.size()];
+        for (int i = 0; i < list.size(); i++) items[i] = list.get(i).title;
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("插入双向链接")
+                .setItems(items, (d, which) -> {
+                    String ins = "[[" + list.get(which).title + "]]";
+                    int s = Math.max(0, et.getSelectionStart());
+                    int e = Math.max(s, et.getSelectionEnd());
+                    et.getText().replace(s, e, ins);
+                    updateCount();
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     /** 启动时若有未保存草稿则询问恢复 */

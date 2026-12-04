@@ -21,6 +21,14 @@ public class NotebookApp extends Application {
         BuiltinFonts.ensure(this);
         // 待办提醒通知渠道（幂等）
         TodoReceiver.ensureChannel(this);
+        // v1.12 每日首次启动在后台留一份本地快照
+        final android.content.Context ctx = this;
+        new Thread(() -> {
+            try {
+                BackupSnapshot.maybeAuto(ctx);
+            } catch (Throwable ignored) {
+            }
+        }, "mori-auto-backup").start();
     }
 
     public static void applyTheme(Context c) {

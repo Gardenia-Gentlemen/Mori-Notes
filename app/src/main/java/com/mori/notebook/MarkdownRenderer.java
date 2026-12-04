@@ -239,6 +239,28 @@ public class MarkdownRenderer {
                     continue;
                 }
             }
+            if (text.startsWith("[[", i)) {
+                int end = text.indexOf("]]", i + 2);
+                if (end > i + 2) {
+                    String inner = text.substring(i + 2, end).trim();
+                    String target = inner;
+                    String label = inner;
+                    int pipe = inner.indexOf('|');
+                    if (pipe > 0) {
+                        target = inner.substring(0, pipe).trim();
+                        label = inner.substring(pipe + 1).trim();
+                    }
+                    if (!target.isEmpty()) {
+                        if (label.isEmpty()) label = target;
+                        int s = out.length();
+                        out.append(label);
+                        out.setSpan(new WikiSpan(target), s, out.length(),
+                                Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                        i = end + 2;
+                        continue;
+                    }
+                }
+            }
             if (c == '[') {
                 int close = text.indexOf("](", i + 1);
                 int paren = close > 0 ? text.indexOf(')', close + 2) : -1;
@@ -255,6 +277,69 @@ public class MarkdownRenderer {
             }
             out.append(c);
             i++;
+        }
+    }
+
+    /** [[双链]] 点击：按标题打开对应笔记 */
+    public static class WikiSpan extends android.text.style.ClickableSpan {
+        public final String target;
+
+        public WikiSpan(String target) {
+            this.target = target;
+        }
+
+        @Override
+        public void updateDrawState(android.text.TextPaint ds) {
+            ds.setColor(LINK);
+            ds.setUnderlineText(true);
+        }
+
+        @Override
+        public void onClick(android.view.View widget) {
+            openWiki(widget.getContext(), target);
+        }
+    }
+
+    /** 按标题打开笔记：精确匹配优先，其次取第一个标题包含关键词的 */
+    public static void openWiki(android.content.Context c, String target) {
+        if (c == null || target == null) return;
+        final String key = target.trim();
+        if (key.isEmpty()) return;
+        NoteStore s = NoteStore.get(c);
+        Note hit = null;
+        String low = key.toLowerCase();
+        for (Note n : s.notesForScope(MoriFile.SCOPE_ALL)) {
+            if (n == null || n.inTrash()) continue;
+            String t = n.title == null ? "" : n.title.trim();
+            if (t.equalsIgnoreCase(key)) {
+                hit = n;
+                break;
+            }
+        }
+        if (hit == null) {
+            for (Note n : s.notesForScope(MoriFile.SCOPE_ALL)) {
+                if (n == null || n.inTrash()) continue;
+                String t = n.title == null ? "" : n.title.trim().toLowerCase();
+                if (!t.isEmpty() && t.contains(low)) {
+                    hit = n;
+                    break;
+                }
+            }
+        }
+        if (hit == null) {
+            android.widget.Toast.makeText(c, "还没有标题为「" + key + "」的笔记",
+                    android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.content.Intent i = new android.content.Intent(c,
+                hit.type == 1 ? MindActivity.class : NoteEditActivity.class);
+        i.putExtra("note_id", hit.id);
+        if (!(c instanceof android.app.Activity)) {
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        try {
+            c.startActivity(i);
+        } catch (Exception ignored) {
         }
     }
 
@@ -295,6 +380,7 @@ public class MarkdownRenderer {
                 l = l.replaceFirst("^>\\s*", "");
             }
             l = l.replaceAll("!\\[[^\\]]*\\]\\([^)]*\\)", "[图片]");
+            l = l.replaceAll("\\[\\[([^\\]]+)\\]\\]", "$1");
             l = l.replaceAll("\\[([^\\]]*)\\]\\([^)]*\\)", "$1");
             l = l.replaceAll("`([^`]*)`", "$1");
             l = l.replaceAll("\\*\\*([^*]+)\\*\\*", "$1");

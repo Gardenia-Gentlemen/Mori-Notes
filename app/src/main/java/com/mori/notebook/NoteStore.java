@@ -228,6 +228,26 @@ public class NoteStore {
         return false;
     }
 
+    /** v1.12 反向链接：找出正文里出现 [[本笔记标题]] 的其他笔记 */
+    public List<Note> backlinks(String title) {
+        List<Note> out = new ArrayList<>();
+        if (title == null) return out;
+        String t = title.trim();
+        if (t.isEmpty()) return out;
+        // 兼容 [[标题]] / [[标题|别名]] / [[ 标题 | 别名]]
+        java.util.regex.Pattern p = java.util.regex.Pattern.compile(
+                "\\[\\[\\s*" + java.util.regex.Pattern.quote(t) + "\\s*[|\\]]",
+                java.util.regex.Pattern.CASE_INSENSITIVE);
+        for (Note n : notes) {
+            if (n.inTrash() || n.isPrivate) continue;
+            if (n.title != null && n.title.trim().equalsIgnoreCase(t)) continue;
+            String c = n.content == null ? "" : n.content;
+            if (p.matcher(c).find()) out.add(n);
+        }
+        sortList(out);
+        return out;
+    }
+
     public List<Note> getNotes() {
         List<Note> copy = new ArrayList<>();
         for (Note n : notes) {

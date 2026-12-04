@@ -187,31 +187,92 @@ public class HomeFragment extends Fragment {
                 .show();
     }
 
+    /** v1.12 标签层级：层级标签按 "/" 归到组里，点组名筛整组，点组名左侧箭头可折叠 */
+    private static final String TAG_MANAGE = "\u0000manage";
+    private final java.util.Set<String> tagExpanded = new java.util.HashSet<>();
+
     private void showTagFilterDialog() {
         final List<String> tags = store.allTags();
-        final List<String> items = new ArrayList<>();
-        items.add("全部标签");
-        items.addAll(tags);
-        items.add("管理标签…");
-        final int manageIndex = items.size() - 1;
-        String cur = UiPrefs.getTagFilter(requireContext());
-        String[] arr = new String[items.size()];
-        for (int i = 0; i < items.size(); i++) {
-            String v = (i == 0 || i == manageIndex) ? "" : items.get(i);
-            arr[i] = (v.equals(cur) ? "✓ " : "") + items.get(i);
+        final java.util.Map<String, Integer> counts = store.tagCounts();
+        final String cur = UiPrefs.getTagFilter(requireContext());
+
+        java.util.LinkedHashMap<String, List<String>> groups = new java.util.LinkedHashMap<>();
+        for (String t : tags) {
+            String top = t;
+            int slash = t.indexOf('/');
+            if (slash > 0) top = t.substring(0, slash);
+            List<String> kids = groups.get(top);
+            if (kids == null) {
+                kids = new ArrayList<>();
+                groups.put(top, kids);
+            }
+            kids.add(t);
         }
+
+        final List<String> labels = new ArrayList<>();
+        final List<String> values = new ArrayList<>();
+        labels.add("全部标签");
+        values.add("");
+        for (java.util.Map.Entry<String, List<String>> en : groups.entrySet()) {
+            String top = en.getKey();
+            List<String> kids = en.getValue();
+            boolean tree = kids.size() > 1 || !kids.get(0).equals(top);
+            if (!tree) {
+                String t = kids.get(0);
+                labels.add((t.equals(cur) ? "✓ " : "") + "#" + t + "  (" + cnt(counts, t) + ")");
+                values.add(t);
+                continue;
+            }
+            int sum = 0;
+            for (String k : kids) sum += cnt(counts, k);
+            String groupKey = top + "/";
+            boolean exp = tagExpanded.contains(top);
+            labels.add((exp ? "▾ " : "▸ ") + groupKey + "  (" + sum + ")");
+            values.add(groupKey);
+            if (exp) {
+                for (String k : kids) {
+                    labels.add("      " + (k.equals(cur) ? "✓ " : "") + "#" + k + "  (" + cnt(counts, k) + ")");
+                    values.add(k);
+                }
+            }
+        }
+        labels.add("管理标签…");
+        values.add(TAG_MANAGE);
+
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(tags.isEmpty() ? "还没有标签" : "按标签筛选")
-                .setItems(arr, (d, which) -> {
-                    if (which == manageIndex) {
+                .setItems(labels.toArray(new String[0]), (d, which) -> {
+                    String v = values.get(which);
+                    if (TAG_MANAGE.equals(v)) {
                         manageTags();
                         return;
                     }
-                    UiPrefs.setTagFilter(requireContext(), which == 0 ? "" : items.get(which));
+                    if (v.endsWith("/")) {
+                        String top = v.substring(0, v.length() - 1);
+                        if (!tagExpanded.remove(top)) tagExpanded.add(top);
+                        showTagFilterDialog();
+                        return;
+                    }
+                    UiPrefs.setTagFilter(requireContext(), v);
                     reload();
                 })
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    private static int cnt(java.util.Map<String, Integer> counts, String tag) {
+        Integer c = counts.get(tag);
+        return c == null ? 0 : c;
+    }
+
+    /** 笔记是否带有该标签；byPrefix 为真时按层级前缀匹配 */
+    private static boolean hasTag(Note n, String tag, boolean byPrefix) {
+        if (n == null || n.tags == null) return false;
+        for (String t : n.tags) {
+            if (t == null) continue;
+            if (byPrefix ? t.startsWith(tag) : t.equals(tag)) return true;
+        }
+        return false;
     }
 
     /** 标签管理：列出全部标签与条数 */
@@ -374,6 +435,10 @@ public class HomeFragment extends Fragment {
         Intent i = new Intent(requireContext(),
                 note.type == 1 ? MindActivity.class : NoteEditActivity.class);
         i.putExtra("note_id", note.id);
+        // v1.12 搜索结果定位：把当前关键词带进编辑页，打开后直接选中并滚到首个命中处
+        if (query != null && !query.isEmpty() && !query.startsWith("#")) {
+            i.putExtra("highlight", query);
+        }
         startActivity(i);
     }
 
@@ -611,10 +676,12 @@ public class HomeFragment extends Fragment {
         String tag = UiPrefs.getTagFilter(requireContext());
         boolean favOnly = UiPrefs.isFavOnly(requireContext());
         if (!tag.isEmpty() || favOnly) {
+            // v1.12 标签层级：以 "/" 结尾的筛选值按前缀匹配整组（work/ 命中 work/项目A）
+            final boolean byPrefix = tag.endsWith("/");
             List<Note> filtered = new ArrayList<>();
             for (Note n : notes) {
                 if (favOnly && !n.starred) continue;
-                if (!tag.isEmpty() && (n.tags == null || !n.tags.contains(tag))) continue;
+                if (!tag.isEmpty() && !hasTag(n, tag, byPrefix)) continue;
                 filtered.add(n);
             }
             notes = filtered;

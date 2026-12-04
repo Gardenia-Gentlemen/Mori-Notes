@@ -18,6 +18,10 @@
         android:title="大纲"
         app:showAsAction="never" />
     <item
+        android:id="@+id/action_link"
+        android:title="双向链接"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_image"
         android:title="插入图片"
         app:showAsAction="never" />
