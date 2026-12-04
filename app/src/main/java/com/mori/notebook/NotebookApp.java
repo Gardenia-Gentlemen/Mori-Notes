@@ -1,5 +1,12 @@
 package com.mori.notebook;
 
+import com.mori.notebook.data.BackupSnapshot;
+import com.mori.notebook.data.BuiltinFonts;
+import com.mori.notebook.data.CountdownTime;
+import com.mori.notebook.util.CountdownPrefs;
+import com.mori.notebook.util.UiPrefs;
+import com.mori.notebook.widget.TodoReceiver;
+
 import android.app.Application;
 import android.content.Context;
 

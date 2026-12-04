@@ -34,7 +34,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:visibility="gone">
-                <com.mori.notebook.MindMapView
+                <com.mori.notebook.widget.MindMapView
                     android:id="@+id/mindmap"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent" />

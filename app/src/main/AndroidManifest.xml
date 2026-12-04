@@ -20,7 +20,7 @@
         android:theme="@style/Theme.Notebook">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.mori.notebook.ui.MainActivity"
             android:exported="true"
             android:launchMode="singleTop">
             <intent-filter>
@@ -70,40 +70,40 @@
         </activity>
 
         <activity
-            android:name=".NoteEditActivity"
+            android:name="com.mori.notebook.ui.NoteEditActivity"
             android:parentActivityName=".MainActivity" />
 
         <activity
-            android:name=".MindActivity"
+            android:name="com.mori.notebook.ui.MindActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".TrashActivity"
+            android:name="com.mori.notebook.ui.TrashActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".PrivateNotesActivity"
+            android:name="com.mori.notebook.ui.PrivateNotesActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".TodoEditActivity"
+            android:name="com.mori.notebook.ui.TodoEditActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".CountdownEditActivity"
+            android:name="com.mori.notebook.ui.CountdownEditActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".CountdownTrashActivity"
+            android:name="com.mori.notebook.ui.CountdownTrashActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".CountdownTimelineActivity"
+            android:name="com.mori.notebook.ui.CountdownTimelineActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".CountdownFullScreenActivity"
+            android:name="com.mori.notebook.ui.CountdownFullScreenActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:parentActivityName=".MainActivity"
             android:theme="@style/Theme.Notebook" />
         <activity
-            android:name=".SettingsActivity"
+            android:name="com.mori.notebook.ui.SettingsActivity"
             android:parentActivityName=".MainActivity" />
         <activity
-            android:name=".FontsActivity"
+            android:name="com.mori.notebook.ui.FontsActivity"
             android:parentActivityName=".MainActivity" />
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -117,7 +117,7 @@
 
         <!-- 待办提醒：到点通知 + 开机/时区变化后重排 -->
         <receiver
-            android:name=".TodoReceiver"
+            android:name="com.mori.notebook.widget.TodoReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -129,7 +129,7 @@
 
         <!-- 桌面小组件：待办 / 最近笔记 -->
         <receiver
-            android:name=".TodoWidgetProvider"
+            android:name="com.mori.notebook.widget.TodoWidgetProvider"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -139,7 +139,7 @@
                 android:resource="@xml/widget_todo_info" />
         </receiver>
         <receiver
-            android:name=".NoteWidgetProvider"
+            android:name="com.mori.notebook.widget.NoteWidgetProvider"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
