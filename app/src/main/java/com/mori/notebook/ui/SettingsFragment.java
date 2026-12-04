@@ -307,8 +307,9 @@ public class SettingsFragment extends Fragment {
         new Thread(() -> {
             try {
                 BackupSnapshot.Entry e = BackupSnapshot.snapshot(c, "export-");
+                final java.io.File share = BackupSnapshot.plainCopy(c, e.file);
                 final android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
-                        c, c.getPackageName() + ".fileprovider", e.file);
+                        c, c.getPackageName() + ".fileprovider", share);
                 if (getActivity() == null) return;
                 getActivity().runOnUiThread(() -> {
                     android.content.Intent i = new android.content.Intent(

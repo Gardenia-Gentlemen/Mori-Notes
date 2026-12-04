@@ -22,24 +22,33 @@ public final class CryptoStore {
     private static final int TAG_BITS = 128;
     private static final int IV_LEN = 12;
 
+    private static volatile SecretKey cached;
+
     private CryptoStore() {
     }
 
     private static SecretKey key() throws Exception {
-        KeyStore ks = KeyStore.getInstance(KS);
-        ks.load(null);
-        if (ks.containsAlias(ALIAS)) {
-            return (SecretKey) ks.getKey(ALIAS, null);
+        SecretKey k = cached;
+        if (k != null) return k;
+        synchronized (CryptoStore.class) {
+            if (cached != null) return cached;
+            KeyStore ks = KeyStore.getInstance(KS);
+            ks.load(null);
+            if (ks.containsAlias(ALIAS)) {
+                cached = (SecretKey) ks.getKey(ALIAS, null);
+            } else {
+                KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KS);
+                kg.init(new KeyGenParameterSpec.Builder(ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
+                        .setRandomizedEncryptionRequired(true)
+                        .build());
+                cached = kg.generateKey();
+            }
+            return cached;
         }
-        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KS);
-        kg.init(new KeyGenParameterSpec.Builder(ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .setRandomizedEncryptionRequired(true)
-                .build());
-        return kg.generateKey();
     }
 
     /** 是否已加密（带 MORI1 头） */
@@ -71,5 +80,68 @@ public final class CryptoStore {
         Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
         c.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(TAG_BITS, iv));
         return c.doFinal(data, MAGIC.length + 1 + ivLen, data.length - MAGIC.length - 1 - ivLen);
+    }
+
+    /** 流式加密文件（大文件不入内存） */
+    public static void encryptFile(java.io.File src, java.io.File dst) throws Exception {
+        Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+        c.init(Cipher.ENCRYPT_MODE, key());
+        byte[] iv = c.getIV();
+        try (java.io.OutputStream raw = new java.io.FileOutputStream(dst)) {
+            raw.write(MAGIC);
+            raw.write(iv.length);
+            raw.write(iv);
+            try (javax.crypto.CipherOutputStream out = new javax.crypto.CipherOutputStream(raw, c)) {
+                copy(src, out);
+            }
+        }
+    }
+
+    /** 流式解密文件；src 无加密头时原样拷贝 */
+    public static void decryptFile(java.io.File src, java.io.File dst) throws Exception {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(src)) {
+            byte[] head = new byte[MAGIC.length + 1];
+            int got = in.read(head);
+            if (got < head.length || !isEncryptedHead(head)) {
+                try (java.io.OutputStream out = new java.io.FileOutputStream(dst)) {
+                    if (got > 0) out.write(head, 0, got);
+                    byte[] buf = new byte[16384];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                return;
+            }
+            byte[] iv = new byte[head[MAGIC.length] & 0xff];
+            int r = 0;
+            while (r < iv.length) {
+                int n = in.read(iv, r, iv.length - r);
+                if (n <= 0) throw new java.io.IOException("bad header");
+                r += n;
+            }
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(TAG_BITS, iv));
+            try (javax.crypto.CipherInputStream cin = new javax.crypto.CipherInputStream(in, c);
+                 java.io.OutputStream out = new java.io.FileOutputStream(dst)) {
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = cin.read(buf)) > 0) out.write(buf, 0, n);
+            }
+        }
+    }
+
+    private static boolean isEncryptedHead(byte[] head) {
+        if (head.length < MAGIC.length + 1) return false;
+        for (int i = 0; i < MAGIC.length; i++) {
+            if (head[i] != MAGIC[i]) return false;
+        }
+        return true;
+    }
+
+    private static void copy(java.io.File src, java.io.OutputStream out) throws Exception {
+        try (java.io.FileInputStream in = new java.io.FileInputStream(src)) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        }
     }
 }

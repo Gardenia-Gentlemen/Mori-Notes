@@ -119,7 +119,9 @@ public final class BackupSnapshot {
         e.countdowns = cds.length();
 
         long total = 0;
-        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(target))) {
+        String metaJson = null;
+        File tmpZip = new File(target.getAbsolutePath() + ".tmp");
+        try (ZipOutputStream zos = new ZipOutputStream(new FileOutputStream(tmpZip))) {
             writeText(zos, "notes.json", notes.toString());
             writeText(zos, "todos.json", todos.toString());
             writeText(zos, "countdowns.json", cds.toString());
@@ -153,7 +155,23 @@ public final class BackupSnapshot {
             meta.put("countdowns", e.countdowns);
             meta.put("images", e.images);
             meta.put("fonts", e.fonts);
-            writeText(zos, META, meta.toString());
+            metaJson = meta.toString();
+            writeText(zos, META, metaJson);
+        }
+        // 快照在私有目录里同样加密存放，避免加密了数据却留下明文备份
+        try {
+            CryptoStore.encryptFile(tmpZip, target);
+            //noinspection ResultOfMethodCallIgnored
+            tmpZip.delete();
+        } catch (Exception enc) {
+            // 加密不可用时退回明文 zip，保证备份本身不失败
+            //noinspection ResultOfMethodCallIgnored
+            tmpZip.renameTo(target);
+        }
+        // 旁挂元数据：只有条数与时间，列表显示不必解密整包
+        try (FileOutputStream mo = new FileOutputStream(sidecar(target))) {
+            mo.write(metaJson.getBytes("UTF-8"));
+        } catch (Exception ignored) {
         }
         e.size = target.length();
         prune(c);
@@ -186,18 +204,61 @@ public final class BackupSnapshot {
         Arrays.sort(all, Comparator.comparing(File::getName).reversed());
         for (File f : all) {
             if (!f.isFile() || !f.getName().endsWith(".zip")) continue;
-            Entry e = readMeta(f);
+            Entry e = readMeta(c, f);
             if (e != null) out.add(e);
         }
         return out;
     }
 
-    private static Entry readMeta(File f) {
-        try (ZipFile zf = new ZipFile(f)) {
-            ZipEntry ze = zf.getEntry(META);
-            if (ze == null) return null;
-            String text = readText(zf, ze, 64 * 1024);
-            if (text == null) return null;
+    /** 快照文件是加密存储的，读元数据前先解密到缓存 */
+    private static File readable(Context c, File f) {
+        try {
+            File tmp = new File(c.getCacheDir(), "snap-" + f.getName() + "-" + f.lastModified() + ".zip");
+            if (tmp.exists() && tmp.length() > 0) return tmp;
+            CryptoStore.decryptFile(f, tmp);
+            cleanOldSnaps(c, tmp);
+            return tmp;
+        } catch (Exception e) {
+            return f;
+        }
+    }
+
+    /** 缓存里只留当前这一个解密副本，别把整个备份目录搬到 cache */
+    private static void cleanOldSnaps(Context c, File keep) {
+        File[] fs = c.getCacheDir().listFiles();
+        if (fs == null) return;
+        for (File x : fs) {
+            if (x.getName().startsWith("snap-") && !x.equals(keep)) {
+                //noinspection ResultOfMethodCallIgnored
+                x.delete();
+            }
+        }
+    }
+
+    /** 导出用：拿到可分享的明文 zip（解密到 cache/share） */
+    public static File plainCopy(Context c, File f) throws Exception {
+        File dir = new File(c.getCacheDir(), "share");
+        if (!dir.exists()) dir.mkdirs();
+        File out = new File(dir, "mori-backup-" + stamp() + ".zip");
+        CryptoStore.decryptFile(f, out);
+        return out;
+    }
+
+    private static Entry readMeta(Context c, File f) {
+        File side = sidecar(f);
+        String text = side.exists() ? readSmall(side) : null;
+        if (text == null) {
+            File zip = readable(c, f);
+            try (ZipFile zf = new ZipFile(zip)) {
+                ZipEntry ze = zf.getEntry(META);
+                if (ze == null) return null;
+                text = readText(zf, ze, 64 * 1024);
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+        if (text == null) return null;
+        try {
             JSONObject o = new JSONObject(text);
             Entry e = new Entry();
             e.file = f;
@@ -214,17 +275,40 @@ public final class BackupSnapshot {
         }
     }
 
+    /** 元数据旁挂文件：只存条数与时间，不含正文，列表无需解密整包 */
+    private static File sidecar(File zip) {
+        return new File(zip.getParentFile(), zip.getName() + ".meta");
+    }
+
+    private static String readSmall(File f) {
+        try (FileInputStream in = new FileInputStream(f)) {
+            byte[] buf = new byte[(int) Math.min(f.length(), 64 * 1024)];
+            int n = in.read(buf);
+            return n <= 0 ? null : new String(buf, 0, n, "UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** 只保留最近的 KEEP 份 */
     private static void prune(Context c) {
         List<Entry> all = list(c);
         for (int i = KEEP; i < all.size(); i++) {
             Entry e = all.get(i);
-            if (e.file != null) e.file.delete();
+            if (e.file != null) {
+                //noinspection ResultOfMethodCallIgnored
+                sidecar(e.file).delete();
+                //noinspection ResultOfMethodCallIgnored
+                e.file.delete();
+            }
         }
     }
 
     public static boolean delete(Entry e) {
-        return e != null && e.file != null && e.file.delete();
+        if (e == null || e.file == null) return false;
+        //noinspection ResultOfMethodCallIgnored
+        sidecar(e.file).delete();
+        return e.file.delete();
     }
 
     // ================= 还原 =================
@@ -247,7 +331,8 @@ public final class BackupSnapshot {
         if (!imgDir.exists()) imgDir.mkdirs();
         File fDir = FontImporter.fontDir(c);
 
-        try (ZipFile zf = new ZipFile(zip)) {
+        File zipFile = readable(c, zip);
+        try (ZipFile zf = new ZipFile(zipFile)) {
             Enumeration<? extends ZipEntry> en = zf.entries();
             while (en.hasMoreElements()) {
                 ZipEntry ze = en.nextElement();
