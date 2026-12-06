@@ -23,6 +23,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * 倒数日存储：独立 countdowns.json，跟随「设置」里选择的存储目录。
@@ -33,12 +34,67 @@ public class CountdownStore {
 
     private final Context app;
     private final File defaultFile;
-    private final List<Countdown> items = new ArrayList<>();
-
+    private final List<Countdown> items = new CopyOnWriteArrayList<>();
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable writer = new Runnable() {
+        @Override
+        public void run() {
+            pending = false;
+            writeNow();
+        }
+    };
+    /** 写入防抖：短时间内多次变更只落盘一次 */
+    private volatile boolean pending;
+    private volatile boolean loaded;
+    private final List<Runnable> afters = new java.util.ArrayList<>();
     private CountdownStore(Context context) {
         app = context;
         defaultFile = new File(context.getFilesDir(), StoreFile.NAME_COUNTDOWN);
-        load();
+        // 读盘 + AES 解密 + JSON 解析放后台，避免首帧白屏
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    loadSync();
+                } finally {
+                    loaded = true;
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            fireLoaded();
+                        }
+                    });
+                }
+            }
+        }, "countdown-load").start();
+    }
+    /** 数据是否已从磁盘读入 */
+    public boolean isLoaded() {
+        return loaded;
+    }
+    /** 已加载则立刻在主线程执行，否则加载完后执行 */
+    public void postLoaded(Runnable r) {
+        if (r == null) return;
+        boolean go;
+        synchronized (afters) {
+            go = loaded;
+            if (!go) afters.add(r);
+        }
+        if (go) ui.post(r);
+    }
+    private void fireLoaded() {
+        List<Runnable> list;
+        synchronized (afters) {
+            if (afters.isEmpty()) return;
+            list = new java.util.ArrayList<>(afters);
+            afters.clear();
+        }
+        for (Runnable r : list) {
+            try {
+                r.run();
+            } catch (Exception ignored) {
+            }
+        }
     }
 
     public static synchronized CountdownStore get(Context context) {
@@ -52,11 +108,46 @@ public class CountdownStore {
         return UiPrefs.getTreeUri(app);
     }
 
-    public void reload() {
-        load();
+    /** 同步重新加载（数据层/后台线程使用） */
+    public void reloadSync() {
+        loaded = false;
+        loadSync();
+        loaded = true;
+        ui.post(new Runnable() {
+            @Override
+            public void run() {
+                fireLoaded();
+            }
+        });
     }
 
-    private void load() {
+    /** 若尚未加载完成则同步阻塞加载一次（详情页/一次性读取用） */
+    public void ensureLoaded() {
+        if (!loaded) reloadSync();
+    }
+
+    /** 后台重新加载（切换存储目录后） */
+    public void reload() {
+        loaded = false;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    loadSync();
+                } finally {
+                    loaded = true;
+                    ui.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            fireLoaded();
+                        }
+                    });
+                }
+            }
+        }, "countdown-reload").start();
+    }
+
+    private void loadSync() {
         items.clear();
         Uri tree = tree();
         String text = null;
@@ -89,10 +180,25 @@ public class CountdownStore {
                 dirty = true;
             }
         }
-        if (dirty) save();
+        if (dirty) writeNow();
         purgeExpired();
     }
+    /** 防抖保存：300ms 内的多次变更只落盘一次 */
     public void save() {
+        pending = true;
+        ui.removeCallbacks(writer);
+        ui.postDelayed(writer, 300L);
+    }
+
+    /** 立即落盘（页面 onPause/onStop 时调用，防丢数据） */
+    public void flush() {
+        if (!pending) return;
+        pending = false;
+        ui.removeCallbacks(writer);
+        writeNow();
+    }
+
+    private void writeNow() {
         JSONArray arr = new JSONArray();
         for (Countdown c : items) arr.put(c.toJson());
         String data = arr.toString();

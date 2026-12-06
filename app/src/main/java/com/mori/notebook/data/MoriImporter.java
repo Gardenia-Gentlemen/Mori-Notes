@@ -173,7 +173,7 @@ public final class MoriImporter {
     private static int importCountdowns(Activity act, java.util.List<Countdown> list, boolean merge) {
         if (list == null || list.isEmpty()) return 0;
         CountdownStore store = CountdownStore.get(act);
-        store.reload();
+        store.reloadSync();
         int added = 0;
         for (Countdown c : list) {
             if (c == null) continue;

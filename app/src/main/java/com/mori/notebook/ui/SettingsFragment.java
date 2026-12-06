@@ -165,10 +165,10 @@ public class SettingsFragment extends Fragment {
         Slider slider = v.findViewById(R.id.slider_scale);
         float cur = UiPrefs.getHomeTitleScale(requireContext());
         slider.setValue(Math.max(0.8f, Math.min(1.4f, cur)));
-        tvValue.setText(percent(cur));
+        tvValue.setText(Fmt.percent(cur));
         slider.addOnChangeListener((s, value, fromUser) -> {
             UiPrefs.setHomeTitleScale(requireContext(), value);
-            tvValue.setText(percent(value));
+            tvValue.setText(Fmt.percent(value));
         });
 
 
@@ -646,7 +646,7 @@ public class SettingsFragment extends Fragment {
         content.includesPrivate = sel.priv;
         if (sel.countdowns) {
             CountdownStore cds = CountdownStore.get(requireContext());
-            cds.reload();
+            cds.reloadSync();
             content.countdowns.addAll(cds.getAll());
         }
         if (sel.todos) {
@@ -657,7 +657,7 @@ public class SettingsFragment extends Fragment {
         }
         if (sel.fonts) {
             for (java.io.File f : FontImporter.list(requireContext())) {
-                byte[] bytes = readBytes(f);
+                byte[] bytes = Fmt.readBytes(f);
                 if (bytes != null && bytes.length > 0) {
                     content.fonts.add(new MoriFile.FontItem(f.getName(), bytes));
                 }
@@ -668,7 +668,7 @@ public class SettingsFragment extends Fragment {
             return;
         }
         boolean enc = pin != null && sel.priv;
-        String label = describe(content);
+        String label = Fmt.describe(content);
         try {
             byte[] data = MoriFile.build(content, MoriFile.SCOPE_CUSTOM, enc, pin);
             String ts = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",
@@ -688,37 +688,6 @@ public class SettingsFragment extends Fragment {
         } catch (Exception e) {
             toast("导出失败：" + e.getMessage());
         }
-    }
-    /** 读取整机导出需要的字体文件字节；失败返回 null。 */
-    private static byte[] readBytes(java.io.File f) {
-        if (f == null || !f.isFile()) return null;
-        try (java.io.FileInputStream in = new java.io.FileInputStream(f);
-             java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream()) {
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-            return bos.toByteArray();
-        } catch (Exception e) {
-            return null;
-        }
-    }
-    /** 备份内容摘要文案 */
-    private static String describe(MoriFile.Content c) {
-        StringBuilder sb = new StringBuilder();
-        if (!c.notes.isEmpty()) sb.append(c.notes.size()).append(" 条笔记");
-        if (!c.countdowns.isEmpty()) {
-            if (sb.length() > 0) sb.append("、");
-            sb.append(c.countdowns.size()).append(" 个倒数日");
-        }
-        if (!c.todos.isEmpty()) {
-            if (sb.length() > 0) sb.append("、");
-            sb.append(c.todos.size()).append(" 条待办");
-        }
-        if (!c.fonts.isEmpty()) {
-            if (sb.length() > 0) sb.append("、");
-            sb.append(c.fonts.size()).append(" 个字体");
-        }
-        return sb.toString();
     }
     private void startImportMori() {
         try {
@@ -760,9 +729,6 @@ public class SettingsFragment extends Fragment {
                 .show();
     }
 
-    private String percent(float v) {
-        return Math.round(v * 100) + "%";
-    }
 
     /** 时区卡片：影响所有倒数日的时间换算。 */
     private void bindTimeZoneCard(View v) {
@@ -800,7 +766,7 @@ public class SettingsFragment extends Fragment {
             if (id.isEmpty()) {
                 labels[i] = "跟随系统（" + java.util.TimeZone.getDefault().getID() + "）";
             } else {
-                labels[i] = id + "（" + offsetLabel(id) + "）";
+                labels[i] = id + "（" + Fmt.offsetLabel(id) + "）";
             }
             if (id.equals(cur)) checked = i;
         }
@@ -817,13 +783,6 @@ public class SettingsFragment extends Fragment {
                 .show();
     }
 
-    /** GMT±HH:mm 形式的偏移标签。 */
-    private String offsetLabel(String id) {
-        int off = java.util.TimeZone.getTimeZone(id).getOffset(System.currentTimeMillis()) / 60000;
-        int abs = Math.abs(off);
-        return String.format(java.util.Locale.CHINA, "GMT%s%02d:%02d",
-                off < 0 ? "-" : "+", abs / 60, abs % 60);
-    }
 
     private void toast(String s) {
         if (isAdded()) Toast.makeText(requireContext(), s, Toast.LENGTH_SHORT).show();

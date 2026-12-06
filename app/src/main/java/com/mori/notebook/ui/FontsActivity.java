@@ -208,7 +208,9 @@ public class FontsActivity extends BaseActivity {
 
     private void confirmDelete(File f) {
         int used = 0;
-        for (Countdown c : CountdownStore.get(this).getAll()) {
+        CountdownStore cdStore = CountdownStore.get(this);
+        cdStore.ensureLoaded();
+        for (Countdown c : cdStore.getAll()) {
             if (c.fontPath != null && c.fontPath.equals(f.getAbsolutePath())) used++;
         }
         String defPath = CountdownPrefs.getFontPath(this);
@@ -269,7 +271,9 @@ public class FontsActivity extends BaseActivity {
             return;
         }
         int used = 0;
-        List<Countdown> all = CountdownStore.get(this).getAll();
+        CountdownStore cdStore2 = CountdownStore.get(this);
+        cdStore2.ensureLoaded();
+        List<Countdown> all = cdStore2.getAll();
         String defPath = CountdownPrefs.getFontPath(this);
         boolean hitsDefault = false;
         for (File f : files) {

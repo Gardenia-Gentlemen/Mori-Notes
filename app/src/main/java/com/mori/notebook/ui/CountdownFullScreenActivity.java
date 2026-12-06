@@ -132,6 +132,7 @@ public class CountdownFullScreenActivity extends BaseActivity {
                     importFont(src);
                 });
         String id = getIntent().getStringExtra("countdown_id");
+        CountdownStore.get(this).ensureLoaded();
         item = id == null ? null : CountdownStore.get(this).find(id);
         if (item == null) {
             toast("找不到这个日子");
@@ -420,13 +421,13 @@ public class CountdownFullScreenActivity extends BaseActivity {
                     editTitle();
                     return true;
                 case 3:
-                    savePicture();
+                    CardShot.save(this, menuView, hintView, item);
                     return true;
                 case 4:
                     clearBg();
                     return true;
                 case 5:
-                    sharePicture();
+                    CardShot.share(this, menuView, hintView, item);
                     return true;
                 case 7:
                     resetFont();
@@ -669,91 +670,9 @@ public class CountdownFullScreenActivity extends BaseActivity {
                 .show();
     }
 
-    /** 把整屏画成一张图（临时隐藏菜单与提示文字）。 */
-    private Bitmap snapshot() {
-        View contentRoot = getWindow().getDecorView().findViewById(android.R.id.content);
-        if (!(contentRoot instanceof ViewGroup) || ((ViewGroup) contentRoot).getChildCount() == 0) {
-            return null;
-        }
-        View root = ((ViewGroup) contentRoot).getChildAt(0);
-        if (root.getWidth() <= 0 || root.getHeight() <= 0) {
-            return null;
-        }
-        int menuVis = menuView.getVisibility();
-        int hintVis = hintView.getVisibility();
-        menuView.setVisibility(View.INVISIBLE);
-        hintView.setVisibility(View.INVISIBLE);
-        try {
-            Bitmap bmp = Bitmap.createBitmap(root.getWidth(), root.getHeight(),
-                    Bitmap.Config.ARGB_8888);
-            root.draw(new Canvas(bmp));
-            return bmp;
-        } catch (Exception e) {
-            return null;
-        } finally {
-            menuView.setVisibility(menuVis);
-            hintView.setVisibility(hintVis);
-        }
-    }
 
-    /** 图片文件名：标题去掉非法字符后加时间戳。 */
-    private String shotName() {
-        String base = TextUtils.isEmpty(item.title) ? "倒数日" : item.title.trim();
-        base = base.replaceAll("[\\\\/:*?\"<>|\\s]+", "-");
-        return base + "-"
-                + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.CHINA).format(new Date());
-    }
 
-    /** 保存整屏图片到相册。 */
-    private void savePicture() {
-        Bitmap bmp = snapshot();
-        if (bmp == null) {
-            toast("画面还没准备好");
-            return;
-        }
-        try {
-            String path = ExportUtils.saveBitmap(this, shotName(), bmp);
-            toast("已保存到 " + path);
-        } catch (Exception e) {
-            toast("保存失败：" + e.getMessage());
-        } finally {
-            bmp.recycle();
-        }
-    }
 
-    /** 分享整屏图片：先写缓存，再交给系统分享面板。 */
-    private void sharePicture() {
-        Bitmap bmp = snapshot();
-        if (bmp == null) {
-            toast("画面还没准备好");
-            return;
-        }
-        File file = new File(getCacheDir(), "share/" + shotName() + ".png");
-        try {
-            File dir = file.getParentFile();
-            if (dir != null && !dir.exists()) dir.mkdirs();
-            FileOutputStream os = new FileOutputStream(file);
-            bmp.compress(Bitmap.CompressFormat.PNG, 100, os);
-            os.flush();
-            os.close();
-        } catch (Exception e) {
-            toast("分享失败：" + e.getMessage());
-            return;
-        } finally {
-            bmp.recycle();
-        }
-        try {
-            Uri uri = androidx.core.content.FileProvider.getUriForFile(this,
-                    getPackageName() + ".fileprovider", file);
-            Intent send = new Intent(Intent.ACTION_SEND);
-            send.setType("image/png");
-            send.putExtra(Intent.EXTRA_STREAM, uri);
-            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(Intent.createChooser(send, "分享图片"));
-        } catch (Exception e) {
-            toast("没有可用的分享应用");
-        }
-    }
 
     /** 选择本地字体文件（ttf / otf / ttc）。 */
     private void pickFont() {

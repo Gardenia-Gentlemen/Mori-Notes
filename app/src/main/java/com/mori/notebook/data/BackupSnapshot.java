@@ -102,7 +102,7 @@ public final class BackupSnapshot {
         TodoStore ts = TodoStore.get(c);
         CountdownStore cs = CountdownStore.get(c);
         ts.reload();
-        cs.reload();
+        cs.reloadSync();
 
         JSONArray notes = new JSONArray();
         for (Note n : ns.notesForScope(MoriFile.SCOPE_ALL)) {
@@ -184,9 +184,11 @@ public final class BackupSnapshot {
             SharedPreferences p = c.getSharedPreferences(PREF, Context.MODE_PRIVATE);
             long last = p.getLong(K_LAST, 0L);
             if (System.currentTimeMillis() - last < AUTO_INTERVAL_MS) return false;
+            CountdownStore cc = CountdownStore.get(c);
+            cc.ensureLoaded();
             boolean empty = NoteStore.get(c).notesForScope(MoriFile.SCOPE_ALL).isEmpty()
                     && TodoStore.get(c).getActive().isEmpty()
-                    && CountdownStore.get(c).getAll().isEmpty();
+                    && cc.getAll().isEmpty();
             if (empty) return false;
             snapshot(c, "auto-");
             p.edit().putLong(K_LAST, System.currentTimeMillis()).apply();
@@ -332,6 +334,15 @@ public final class BackupSnapshot {
         File fDir = FontImporter.fontDir(c);
 
         File zipFile = readable(c, zip);
+        // 第一阶段：先解到临时目录，全部校验通过后再整体换入，避免半还原状态
+        File tmp = new File(c.getCacheDir(), "restore-" + System.currentTimeMillis());
+        File tmpImg = new File(tmp, "images");
+        File tmpFont = new File(tmp, "fonts");
+        //noinspection ResultOfMethodCallIgnored
+        tmpImg.mkdirs();
+        //noinspection ResultOfMethodCallIgnored
+        tmpFont.mkdirs();
+        try {
         try (ZipFile zf = new ZipFile(zipFile)) {
             Enumeration<? extends ZipEntry> en = zf.entries();
             while (en.hasMoreElements()) {
@@ -345,46 +356,55 @@ public final class BackupSnapshot {
                 } else if ("countdowns.json".equals(name)) {
                     cdsJson = readText(zf, ze, MAX_JSON);
                 } else if (name.startsWith("images/")) {
-                    copyEntry(zf, ze, new File(imgDir, safeName(name)));
+                    copyEntry(zf, ze, new File(tmpImg, safeName(name)));
                 } else if (name.startsWith("fonts/") && fDir != null) {
-                    copyEntry(zf, ze, new File(fDir, safeName(name)));
+                    copyEntry(zf, ze, new File(tmpFont, safeName(name)));
                 }
             }
         }
 
+        // 校验 JSON：任一份解析失败就在动现有数据之前抛出
+        JSONArray notesArr = notesJson == null ? null : new JSONArray(notesJson);
+        JSONArray todosArr = todosJson == null ? null : new JSONArray(todosJson);
+        JSONArray cdsArr = cdsJson == null ? null : new JSONArray(cdsJson);
+        // 第二阶段：校验通过，整体换入图片与字体
+        copyDir(tmpImg, imgDir);
+        if (fDir != null) {
+            copyDir(tmpFont, fDir);
+        }
         int nNotes = 0;
         int nTodos = 0;
         int nCds = 0;
 
-        if (notesJson != null) {
+        if (notesArr != null) {
             List<Note> list = new ArrayList<>();
-            JSONArray arr = new JSONArray(notesJson);
-            for (int i = 0; i < arr.length(); i++) {
-                list.add(Note.fromJson(arr.getJSONObject(i)));
+            for (int i = 0; i < notesArr.length(); i++) {
+                list.add(Note.fromJson(notesArr.getJSONObject(i)));
             }
             nNotes = NoteStore.get(c).importNotes(list, true);
         }
-        if (todosJson != null) {
+        if (todosArr != null) {
             TodoStore ts = TodoStore.get(c);
             ts.reload();
-            JSONArray arr = new JSONArray(todosJson);
-            for (int i = 0; i < arr.length(); i++) {
-                ts.put(Todo.fromJson(arr.getJSONObject(i)));
+            for (int i = 0; i < todosArr.length(); i++) {
+                ts.put(Todo.fromJson(todosArr.getJSONObject(i)));
                 nTodos++;
             }
         }
-        if (cdsJson != null) {
+        if (cdsArr != null) {
             CountdownStore cs = CountdownStore.get(c);
-            cs.reload();
-            JSONArray arr = new JSONArray(cdsJson);
-            for (int i = 0; i < arr.length(); i++) {
-                cs.put(Countdown.fromJson(arr.getJSONObject(i)));
+            cs.reloadSync();
+            for (int i = 0; i < cdsArr.length(); i++) {
+                cs.put(Countdown.fromJson(cdsArr.getJSONObject(i)));
                 nCds++;
             }
         }
         Widgets.updateAll(c);
         prune(c);
         return "已还原：笔记 " + nNotes + " · 待办 " + nTodos + " · 倒数日 " + nCds;
+        } finally {
+            deleteTree(tmp);
+        }
     }
 
     // ================= 工具 =================
@@ -458,5 +478,35 @@ public final class BackupSnapshot {
             target.setLastModified(ze.getTime());
         } catch (Exception ignored) {
         }
+    }
+
+    /** 把 src 目录下的文件逐个拷到 dst，同名覆盖。 */
+    private static void copyDir(File src, File dst) {
+        if (src == null || dst == null) return;
+        File[] list = src.listFiles();
+        if (list == null) return;
+        if (!dst.exists()) dst.mkdirs();
+        for (File f : list) {
+            if (!f.isFile()) continue;
+            File fout = new File(dst, f.getName());
+            try (FileInputStream in = new FileInputStream(f);
+                 FileOutputStream os = new FileOutputStream(fout)) {
+                byte[] buf = new byte[16384];
+                int r;
+                while ((r = in.read(buf)) > 0) os.write(buf, 0, r);
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    /** 递归删除临时目录。 */
+    private static void deleteTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] list = f.listFiles();
+        if (list != null) {
+            for (File cc : list) deleteTree(cc);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
     }
 }

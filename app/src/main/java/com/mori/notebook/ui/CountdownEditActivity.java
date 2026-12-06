@@ -108,6 +108,7 @@ public class CountdownEditActivity extends BaseActivity {
         registerBackCallback();
         setContentView(R.layout.activity_countdown_edit);
         store = CountdownStore.get(this);
+        store.ensureLoaded();
         String id = getIntent().getStringExtra("countdown_id");
         item = id == null ? null : store.find(id);
         isNew = item == null;
@@ -214,11 +215,11 @@ public class CountdownEditActivity extends BaseActivity {
         }
 
         findViewById(R.id.row_date).setOnClickListener(v -> {
-            press(v);
+            UiAnim.press(v);
             pickDate();
         });
         findViewById(R.id.row_lunar).setOnClickListener(v -> {
-            press(v);
+            UiAnim.press(v);
             pickLunarDate();
         });
         bgPicker = registerForActivityResult(
@@ -239,7 +240,7 @@ public class CountdownEditActivity extends BaseActivity {
         refreshBgRow();
         findViewById(R.id.row_bg).setOnClickListener(v -> {
             if (bgPicker == null) return;
-            press(v);
+            UiAnim.press(v);
             try {
                 bgPicker.launch(Gallery.intent());
             } catch (Exception e) {
@@ -275,24 +276,14 @@ public class CountdownEditActivity extends BaseActivity {
 
         // 进场：整页内容淡入上浮，标题先到、其余稍后，避免生硬弹出
         content.setAlpha(0f);
-        content.setTranslationY(dp(14));
+        content.setTranslationY(UiAnim.dp(this, 14));
         content.animate().alpha(1f).translationY(0f)
                 .setDuration(260)
                 .setInterpolator(new DecelerateInterpolator())
                 .start();
     }
 
-    private float dp(float v) {
-        return v * getResources().getDisplayMetrics().density;
-    }
 
-    /** 轻按反馈：按下微缩后回弹。 */
-    private void press(View v) {
-        if (v == null) return;
-        v.animate().scaleX(0.985f).scaleY(0.985f).setDuration(70).start();
-        v.postDelayed(() -> v.animate().scaleX(1f).scaleY(1f).setDuration(140)
-                .setInterpolator(new DecelerateInterpolator()).start(), 80);
-    }
 
     /** 公历选择器：年 / 月 / 日三列滚动，交互与农历选择器保持一致。 */
     private void pickDate() {
@@ -326,8 +317,8 @@ public class CountdownEditActivity extends BaseActivity {
         npM.setOnValueChangedListener((p, o, nv) -> syncD.run());
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        int pad = (int) dp(20);
-        box.setPadding(pad, (int) dp(8), pad, 0);
+        int pad = (int) UiAnim.dp(this, 20);
+        box.setPadding(pad, (int) UiAnim.dp(this, 8), pad, 0);
         box.addView(npY, new android.widget.LinearLayout.LayoutParams(0,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         box.addView(npM, new android.widget.LinearLayout.LayoutParams(0,
@@ -357,30 +348,9 @@ public class CountdownEditActivity extends BaseActivity {
         }
         String lunar = LunarUtil.format(pickedDate);
         if (lunar.startsWith("农历")) lunar = lunar.substring(2);
-        setRow(tvDate, CountdownTime.formatDate(pickedDate), 0);
-        setRow(tvLunar, lunar.isEmpty() ? "—" : lunar, 45);
-        setRow(tvElapsed, tail, 90);
-    }
-    /** 只有内容真的变了才重放动画，避免重复刷新时闪烁。 */
-    private void setRow(TextView v, String text, long delay) {
-        if (v == null) return;
-        if (text.contentEquals(v.getText())) return;
-        v.setText(text);
-        fadeIn(v, delay);
-    }
-    /** 文本轻微上浮淡入；delay 让三行自上而下错峰，像水波一样铺开。 */
-    private void fadeIn(View v, long delay) {
-        if (v == null || !v.isLaidOut()) return;
-        v.animate().cancel();
-        v.setAlpha(0f);
-        v.setTranslationY(dp(8));
-        v.setScaleX(0.985f);
-        v.setScaleY(0.985f);
-        v.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setStartDelay(delay)
-                .setDuration(260)
-                .setInterpolator(new PathInterpolator(0.22f, 0f, 0f, 1f))
-                .start();
+        UiAnim.setRow(this, tvDate, CountdownTime.formatDate(pickedDate), 0);
+        UiAnim.setRow(this, tvLunar, lunar.isEmpty() ? "—" : lunar, 45);
+        UiAnim.setRow(this, tvElapsed, tail, 90);
     }
     /** 自建农历选择器：年 / 月（含闰月）/ 日三级联动，确认后换算成公历时间戳。 */
     private void pickLunarDate() {
@@ -483,8 +453,8 @@ public class CountdownEditActivity extends BaseActivity {
 
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        int pad = (int) dp(20);
-        box.setPadding(pad, (int) dp(8), pad, 0);
+        int pad = (int) UiAnim.dp(this, 20);
+        box.setPadding(pad, (int) UiAnim.dp(this, 8), pad, 0);
         android.widget.LinearLayout.LayoutParams lp =
                 new android.widget.LinearLayout.LayoutParams(0,
                         android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
@@ -535,7 +505,7 @@ public class CountdownEditActivity extends BaseActivity {
         if (uiUp == up) return;
         uiUp = up;
         applySegStyles(true);
-        bounce(up ? btnModeUp : btnModeDown);
+        UiAnim.bounce(up ? btnModeUp : btnModeDown);
         syncVisibility();
     }
 
@@ -544,7 +514,7 @@ public class CountdownEditActivity extends BaseActivity {
         if (uiAnnivDays == days) return;
         uiAnnivDays = days;
         applySegStyles(true);
-        bounce(days ? btnAnnivDays : btnAnnivCalendar);
+        UiAnim.bounce(days ? btnAnnivDays : btnAnnivCalendar);
         syncVisibility();
     }
 
@@ -553,7 +523,7 @@ public class CountdownEditActivity extends BaseActivity {
         if (uiRepeatUnit == unit) return;
         uiRepeatUnit = unit;
         applySegStyles(true);
-        bounce(repeatButton(unit));
+        UiAnim.bounce(repeatButton(unit));
         syncIntervalSuffix();
         syncVisibility();
     }
@@ -567,17 +537,6 @@ public class CountdownEditActivity extends BaseActivity {
         }
     }
 
-    /** 选中反馈：轻微放大回弹。 */
-    private void bounce(View v) {
-        if (v == null) return;
-        v.animate().scaleX(1.06f).scaleY(1.06f).setDuration(90)
-                .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f))
-                .withEndAction(() -> v.animate().scaleX(1f).scaleY(1f)
-                        .setDuration(140)
-                        .setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f))
-                        .start())
-                .start();
-    }
 
     private void syncIntervalSuffix() {
         String suffix;
@@ -596,16 +555,16 @@ public class CountdownEditActivity extends BaseActivity {
     }
 
     private void applySegStyles(boolean animate) {
-        int on = themeColor(com.google.android.material.R.attr.colorOnPrimary);
-        int off = themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant);
-        segStyle(btnModeDown, !uiUp, on, off);
-        segStyle(btnModeUp, uiUp, on, off);
-        segStyle(btnAnnivDays, uiAnnivDays, on, off);
-        segStyle(btnAnnivCalendar, !uiAnnivDays, on, off);
-        segStyle(btnRepYear, uiRepeatUnit == Countdown.REPEAT_YEARLY, on, off);
-        segStyle(btnRepMonth, uiRepeatUnit == Countdown.REPEAT_MONTHLY, on, off);
-        segStyle(btnRepWeek, uiRepeatUnit == Countdown.REPEAT_WEEKLY, on, off);
-        segStyle(btnRepDay, uiRepeatUnit == Countdown.REPEAT_DAILY, on, off);
+        int on = UiAnim.themeColor(this, com.google.android.material.R.attr.colorOnPrimary);
+        int off = UiAnim.themeColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        UiAnim.segStyle(btnModeDown, !uiUp, on, off);
+        UiAnim.segStyle(btnModeUp, uiUp, on, off);
+        UiAnim.segStyle(btnAnnivDays, uiAnnivDays, on, off);
+        UiAnim.segStyle(btnAnnivCalendar, !uiAnnivDays, on, off);
+        UiAnim.segStyle(btnRepYear, uiRepeatUnit == Countdown.REPEAT_YEARLY, on, off);
+        UiAnim.segStyle(btnRepMonth, uiRepeatUnit == Countdown.REPEAT_MONTHLY, on, off);
+        UiAnim.segStyle(btnRepWeek, uiRepeatUnit == Countdown.REPEAT_WEEKLY, on, off);
+        UiAnim.segStyle(btnRepDay, uiRepeatUnit == Countdown.REPEAT_DAILY, on, off);
 
         segThumb(segMode, thumbMode, new TextView[]{btnModeDown, btnModeUp},
                 uiUp ? 1 : 0, animate);
@@ -656,23 +615,7 @@ public class CountdownEditActivity extends BaseActivity {
         if (seg.isLaidOut()) job.run(); else seg.post(job);
     }
 
-    private int themeColor(int attr) {
-        android.util.TypedValue tv = new android.util.TypedValue();
-        if (getTheme().resolveAttribute(attr, tv, true)) {
-            if (tv.resourceId != 0) return androidx.core.content.ContextCompat.getColor(this, tv.resourceId);
-            return tv.data;
-        }
-        return 0xFF1B1B1F;
-    }
 
-    private void segStyle(TextView v, boolean selected, int onColor, int offColor) {
-        if (v == null) return;
-        v.setBackgroundResource(R.drawable.bg_seg_ripple);
-        v.setTextColor(selected ? onColor : offColor);
-        v.setCompoundDrawableTintList(android.content.res.ColorStateList.valueOf(selected ? onColor : offColor));
-        v.setTypeface(null, selected ? android.graphics.Typeface.BOLD
-                : android.graphics.Typeface.NORMAL);
-    }
 
     /** 计数方式决定纪念日 / 重复两块的显隐：累计只看纪念日，倒数只看重复。 */
     private void syncVisibility() {

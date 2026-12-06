@@ -20,7 +20,11 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Toast;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import android.widget.EditText;
+import com.mori.notebook.data.CountdownTime;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -37,6 +41,12 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 /** 倒数日页：列表、点开时间轴、长按拖动排序、多选删除与分享 */
 public class CountdownFragment extends Fragment {
+
+    /** 时间范围筛选：0 全部、1 今天、2 未来7天、3 未来30天 */
+    private static final String[] FILTER_NAMES = {"全部", "今天", "未来7天", "未来30天"};
+    private int filter = 0;
+    /** 搜索词（标题/备注） */
+    private String query = "";
 
     private CountdownStore store;
     /** 当前等待导入字体的倒数日（来自卡片三点菜单）。 */
@@ -82,7 +92,7 @@ public class CountdownFragment extends Fragment {
                         if (path != null) {
                             target.fontPath = path;
                             store.put(target);
-                            store.reload();
+                            store.flush();
                             reload();
                             toast("字体已应用到该条");
                         }
@@ -173,6 +183,80 @@ public class CountdownFragment extends Fragment {
         fab.setOnClickListener(v -> create());
         applyToolbar();
         reload();
+        store.postLoaded(this::reload);
+    }
+
+    /** 顶栏标题：带上搜索词与筛选状态 */
+    private String listTitle() {
+        StringBuilder sb = new StringBuilder("倒数日");
+        if (!query.isEmpty()) {
+            sb.append(" ·搜「").append(query).append("」");
+        }
+        if (filter != 0) {
+            sb.append(" · ").append(FILTER_NAMES[filter]);
+        }
+        return sb.toString();
+    }
+
+    /** 按搜索词与时间范围过滤后的列表 */
+    private List<Countdown> filtered() {
+        List<Countdown> all = store.getAll();
+        if (query.isEmpty() && filter == 0) {
+            return all;
+        }
+        long today = CountdownTime.today();
+        String q = query.toLowerCase(Locale.getDefault());
+        List<Countdown> out = new ArrayList<>();
+        for (Countdown c : all) {
+            long diff = CountdownTime.dayDiff(c.date, today);
+            if (filter == 1 && diff != 0) continue;
+            if (filter == 2 && !(diff >= 0 && diff <= 6)) continue;
+            if (filter == 3 && !(diff >= 0 && diff <= 29)) continue;
+            if (!q.isEmpty()) {
+                String hay = ((c.title == null ? "" : c.title) + " "
+                        + (c.note == null ? "" : c.note)).toLowerCase(Locale.getDefault());
+                if (!hay.contains(q)) continue;
+            }
+            out.add(c);
+        }
+        return out;
+    }
+
+    /** 搜索：按标题或备注过滤，空串则清空条件 */
+    private void showSearchDialog() {
+        final EditText et = new EditText(requireContext());
+        et.setHint("标题或备注");
+        et.setSingleLine(true);
+        et.setText(query);
+        et.setSelection(et.getText().length());
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("搜索倒数日")
+                .setView(et)
+                .setNegativeButton("清除", (d, w) -> {
+                    query = "";
+                    reload();
+                    applyToolbar();
+                })
+                .setPositiveButton("搜索", (d, w) -> {
+                    query = et.getText().toString().trim();
+                    reload();
+                    applyToolbar();
+                })
+                .show();
+    }
+
+    /** 筛选：全部 / 今天 / 未来7天 / 未来30天 */
+    private void showFilterDialog() {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("时间范围")
+                .setSingleChoiceItems(FILTER_NAMES, filter, (d, which) -> {
+                    filter = which;
+                    d.dismiss();
+                    reload();
+                    applyToolbar();
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     /** 顶栏菜单：普通态为新建/多选/设置，多选态为全选/分享/删除/退出 */
@@ -194,7 +278,7 @@ public class CountdownFragment extends Fragment {
             tb.setTitle(selectTitle());
         } else {
             tb.inflateMenu(R.menu.menu_countdown);
-            tb.setTitle("倒数日");
+            tb.setTitle(listTitle());
         }
         tb.setOnMenuItemClickListener(item -> handleMenu(item.getItemId()));
         if (getActivity() instanceof MainActivity) {
@@ -205,6 +289,14 @@ public class CountdownFragment extends Fragment {
     private boolean handleMenu(int id) {
         if (id == R.id.action_add_countdown) {
             create();
+            return true;
+        }
+        if (id == R.id.action_search) {
+            showSearchDialog();
+            return true;
+        }
+        if (id == R.id.action_filter) {
+            showFilterDialog();
             return true;
         }
         if (id == R.id.action_select) {
@@ -470,7 +562,7 @@ public class CountdownFragment extends Fragment {
         if (store == null || adapter == null) {
             return;
         }
-        adapter.setData(store.getAll());
+        adapter.setData(filtered());
         if (emptyView != null) {
             emptyView.setVisibility(adapter.isEmpty() ? View.VISIBLE : View.GONE);
         }
@@ -482,6 +574,9 @@ public class CountdownFragment extends Fragment {
     @Override
     public void onPause() {
         super.onPause();
+        if (store != null) {
+            store.flush();
+        }
         if (selecting) {
             exitSelection();
         }
@@ -491,6 +586,7 @@ public class CountdownFragment extends Fragment {
         super.onResume();
         if (store != null) {
             store.reload();
+            store.postLoaded(this::reload);
         }
         reload();
         applyToolbar();
@@ -539,7 +635,7 @@ public class CountdownFragment extends Fragment {
                     public void onPick(String fontPath) {
                         item.fontPath = fontPath;
                         store.put(item);
-                        store.reload();
+                        store.flush();
                         reload();
                         toast(fontPath.isEmpty() ? "已恢复默认字体" : "字体已更新");
                     }

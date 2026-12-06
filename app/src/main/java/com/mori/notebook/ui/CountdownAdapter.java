@@ -344,31 +344,38 @@ public class CountdownAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
         super.onBindViewHolder(holder, position, payloads);
     }
 
-    /** 右侧三点菜单：分享图片、设置背景、编辑、选择字体、删除倒数日 */
+    /** 右侧三点菜单：编辑、分享图片、更多（背景/字体/删除） */
     private void showMenu(View anchor, final Countdown c) {
         PopupMenu pm = new PopupMenu(anchor.getContext(), anchor);
-        pm.getMenu().add(0, 1, 0, "分享图片");
-        pm.getMenu().add(0, 2, 1, "设置背景");
-        pm.getMenu().add(0, 3, 2, "编辑");
-        pm.getMenu().add(0, 4, 3, "选择字体");
-        pm.getMenu().add(0, 5, 4, "删除倒数日");
+        pm.getMenu().add(0, 1, 0, "编辑");
+        pm.getMenu().add(0, 2, 1, "分享图片");
+        pm.getMenu().add(0, 3, 2, "更多…");
         pm.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1:
-                    ShareUtils.shareCountdownAsImage(anchor.getContext(), c);
-                    return true;
-                case 2:
-                    listener.onSetBackground(c, anchor);
-                    return true;
-                case 3:
                     listener.onEdit(c);
                     return true;
-                case 4:
-                    listener.onImportFont(c);
+                case 2:
+                    ShareUtils.shareCountdownAsImage(anchor.getContext(), c);
                     return true;
-                case 5:
-                    listener.onDelete(c);
+                case 3: {
+                    PopupMenu more = new PopupMenu(anchor.getContext(), anchor);
+                    more.getMenu().add(0, 1, 0, "设置背景");
+                    more.getMenu().add(0, 2, 1, "选择字体");
+                    more.getMenu().add(0, 3, 2, "删除倒数日");
+                    more.setOnMenuItemClickListener(mi -> {
+                        if (mi.getItemId() == 1) {
+                            listener.onSetBackground(c, anchor);
+                        } else if (mi.getItemId() == 2) {
+                            listener.onImportFont(c);
+                        } else if (mi.getItemId() == 3) {
+                            listener.onDelete(c);
+                        }
+                        return true;
+                    });
+                    more.show();
                     return true;
+                }
                 default:
                     return false;
             }

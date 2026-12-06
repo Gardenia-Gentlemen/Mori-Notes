@@ -58,6 +58,8 @@ public class CountdownTimelineActivity extends BaseActivity {
     private String fontPath = "";
     /** 当前展示的倒数日 */
     private Countdown item;
+    /** 回忆搜索词（内容或地点） */
+    private String noteQuery = "";
 
     private int dp(float v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
@@ -70,6 +72,7 @@ public class CountdownTimelineActivity extends BaseActivity {
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setNavigationOnClickListener(v -> finish());
         String id = getIntent().getStringExtra("countdown_id");
+        CountdownStore.get(this).ensureLoaded();
         Countdown c = id == null ? null : CountdownStore.get(this).find(id);
         if (c == null) {
             Toast.makeText(this, "找不到这个日子", Toast.LENGTH_SHORT).show();
@@ -86,6 +89,26 @@ public class CountdownTimelineActivity extends BaseActivity {
         final String cid = c.id;
         toolbar.inflateMenu(R.menu.menu_countdown_timeline);
         toolbar.setOnMenuItemClickListener(m -> {
+            if (m.getItemId() == R.id.action_search_note) {
+                final EditText et = new EditText(this);
+                et.setHint("回忆内容或地点");
+                et.setSingleLine(true);
+                et.setText(noteQuery);
+                et.setSelection(et.getText().length());
+                new MaterialAlertDialogBuilder(this)
+                        .setTitle("搜索回忆")
+                        .setView(et)
+                        .setNegativeButton("清除", (d2, w2) -> {
+                            noteQuery = "";
+                            bind(item);
+                        })
+                        .setPositiveButton("搜索", (d2, w2) -> {
+                            noteQuery = et.getText().toString().trim();
+                            bind(item);
+                        })
+                        .show();
+                return true;
+            }
             if (m.getItemId() == R.id.action_fullscreen) {
                 Intent it = new Intent(this, CountdownFullScreenActivity.class);
                 it.putExtra("countdown_id", cid);
@@ -314,7 +337,13 @@ public class CountdownTimelineActivity extends BaseActivity {
             }
         }
         // 手记节点：文字 + 地点 + 记录时间（含时区）
+        String nq = noteQuery.toLowerCase(Locale.getDefault());
         for (TimelineNote n : TimelineNoteStore.get(this).list(c.id)) {
+            if (!nq.isEmpty()) {
+                String hay = ((n.text == null ? "" : n.text) + " " + (n.place == null ? "" : n.place))
+                        .toLowerCase(Locale.getDefault());
+                if (!hay.contains(nq)) continue;
+            }
             StringBuilder sub = new StringBuilder();
             if (!TextUtils.isEmpty(n.place)) sub.append(n.place).append(" · ");
             sub.append(CountdownTime.formatDateTime(n.timeMs));
