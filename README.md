@@ -1,6 +1,6 @@
 # Mori Notes
 
-一个AI生成的 Android 笔记应用。纯 Java + Material Design 3，无第三方服务，不联网，数据完全在本地；安装包约 2.3 MB。
+一个AI生成的 Android 笔记应用。纯 Java + Material Design 3，无第三方服务，不联网，数据完全在本地；安装包约 4.9 MB。
 
 ## 功能
 - **笔记**：Markdown 编辑与实时预览、插图；思维笔记在大纲与脑图间切换，脑图可缩放拖拽；标题留空自动取正文首句；编辑过程支持撤销与重做。

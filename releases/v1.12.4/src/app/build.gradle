@@ -34,9 +34,7 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            minifyEnabled false
             if (keystoreProps.getProperty('storeFile') != null) {
                 signingConfig signingConfigs.release
             }
