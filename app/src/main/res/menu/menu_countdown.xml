@@ -14,14 +14,6 @@
         android:title="筛选"
         app:showAsAction="never" />
     <item
-        android:id="@+id/action_search"
-        android:title="搜索"
-        app:showAsAction="never" />
-    <item
-        android:id="@+id/action_filter"
-        android:title="筛选"
-        app:showAsAction="never" />
-    <item
         android:id="@+id/action_save_image"
         android:title="保存图片"
         app:showAsAction="never" />

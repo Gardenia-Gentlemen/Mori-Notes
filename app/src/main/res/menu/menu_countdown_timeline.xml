@@ -6,10 +6,6 @@
         android:title="搜索回忆"
         app:showAsAction="always" />
     <item
-        android:id="@+id/action_search_note"
-        android:title="搜索回忆"
-        app:showAsAction="always" />
-    <item
         android:id="@+id/action_fullscreen"
         android:title="全屏展示"
         app:showAsAction="never" />
