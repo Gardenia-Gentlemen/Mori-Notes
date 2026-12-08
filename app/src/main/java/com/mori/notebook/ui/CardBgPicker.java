@@ -39,7 +39,7 @@ public final class CardBgPicker {
     public static void applyPickedImage(Context ctx, Countdown item, Uri src, Runnable onChanged) {
         String saved = Gallery.save(ctx, src);
         if (saved == null) {
-            Toast.makeText(ctx, "图片读取失败", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "图片读取失败", Toast.LENGTH_SHORT);
             return;
         }
         if (!TextUtils.isEmpty(item.bgUri)) {
@@ -50,7 +50,7 @@ public final class CardBgPicker {
         CardBg.clear();
         CountdownStore.get(ctx).put(item);
         if (onChanged != null) onChanged.run();
-        Toast.makeText(ctx, "背景已更新", Toast.LENGTH_SHORT).show();
+        com.mori.notebook.util.Tips.show(ctx, "背景已更新", Toast.LENGTH_SHORT);
     }
 
     /** 无背景。 */
@@ -63,7 +63,7 @@ public final class CardBgPicker {
         CardBg.clear();
         CountdownStore.get(ctx).put(item);
         if (onChanged != null) onChanged.run();
-        Toast.makeText(ctx, "已移除背景", Toast.LENGTH_SHORT).show();
+        com.mori.notebook.util.Tips.show(ctx, "已移除背景", Toast.LENGTH_SHORT);
     }
 
     /** 跟随应用背景。 */
@@ -76,7 +76,7 @@ public final class CardBgPicker {
         CardBg.clear();
         CountdownStore.get(ctx).put(item);
         if (onChanged != null) onChanged.run();
-        Toast.makeText(ctx, "背景已跟随应用", Toast.LENGTH_SHORT).show();
+        com.mori.notebook.util.Tips.show(ctx, "背景已跟随应用", Toast.LENGTH_SHORT);
     }
 
     /** 背景二级菜单：纯色 / 自定义图片 / 与应用背景相同 / 无背景。 */
@@ -211,7 +211,7 @@ public final class CardBgPicker {
         applyCode.setOnClickListener(v -> {
             int c = ColorCodes.parse(et.getText().toString());
             if (c == 0) {
-                Toast.makeText(ctx, "格式不对，HEX 写 #RRGGBB，RGB 写 255,87,51", Toast.LENGTH_SHORT).show();
+                com.mori.notebook.util.Tips.show(ctx, "格式不对，HEX 写 #RRGGBB，RGB 写 255,87,51", Toast.LENGTH_SHORT);
                 return;
             }
             wheel.setColor(c);
@@ -234,7 +234,7 @@ public final class CardBgPicker {
                     CardBg.clear();
                     CountdownStore.get(ctx).put(item);
                     if (onChanged != null) onChanged.run();
-                    Toast.makeText(ctx, "已应用纯色背景", Toast.LENGTH_SHORT).show();
+                    com.mori.notebook.util.Tips.show(ctx, "已应用纯色背景", Toast.LENGTH_SHORT);
                 })
                 .show();
     }

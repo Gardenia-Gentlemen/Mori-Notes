@@ -100,7 +100,7 @@ public class CountdownFullScreenActivity extends BaseActivity {
     }
 
     private void toast(String msg) {
-        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show();
+        com.mori.notebook.util.Tips.show(this, msg, Toast.LENGTH_SHORT);
     }
 
     @Override

@@ -50,7 +50,7 @@ public class MindActivity extends BaseActivity {
             return;
         }
         if (note.inTrash()) {
-            Toast.makeText(this, "该笔记已在回收站，不可编辑", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "该笔记已在回收站，不可编辑", Toast.LENGTH_SHORT);
             finish();
             return;
         }
@@ -141,7 +141,7 @@ public class MindActivity extends BaseActivity {
         mindMap.setRoots(roots);
         recycler.setVisibility(mapMode ? View.GONE : View.VISIBLE);
         scrollMap.setVisibility(mapMode ? View.VISIBLE : View.GONE);
-        Toast.makeText(this, mapMode ? "脑图视图" : "大纲视图", Toast.LENGTH_SHORT).show();
+        com.mori.notebook.util.Tips.show(this, mapMode ? "脑图视图" : "大纲视图", Toast.LENGTH_SHORT);
     }
 
     private void showNodeMenu(final MindNode node) {
@@ -170,7 +170,7 @@ public class MindActivity extends BaseActivity {
     private void addSibling(final MindNode node) {
         final MindNode parent = findParent(roots, node);
         if (parent == null) {
-            Toast.makeText(this, "根节点没有同级节点", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "根节点没有同级节点", Toast.LENGTH_SHORT);
             return;
         }
         EditText et = input("同级节点内容");
@@ -206,9 +206,9 @@ public class MindActivity extends BaseActivity {
             name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
             if (name.length() > 30) name = name.substring(0, 30);
             String path = ExportUtils.saveBitmap(this, name, bmp);
-            Toast.makeText(this, "已导出到 " + path, Toast.LENGTH_LONG).show();
+            com.mori.notebook.util.Tips.show(this, "已导出到 " + path, Toast.LENGTH_LONG);
         } catch (Exception e) {
-            Toast.makeText(this, "导出失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "导出失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 

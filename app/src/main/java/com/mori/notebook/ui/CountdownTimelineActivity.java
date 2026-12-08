@@ -75,7 +75,7 @@ public class CountdownTimelineActivity extends BaseActivity {
         CountdownStore.get(this).ensureLoaded();
         Countdown c = id == null ? null : CountdownStore.get(this).find(id);
         if (c == null) {
-            Toast.makeText(this, "找不到这个日子", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "找不到这个日子", Toast.LENGTH_SHORT);
             finish();
             return;
         }
@@ -95,6 +95,19 @@ public class CountdownTimelineActivity extends BaseActivity {
                 et.setSingleLine(true);
                 et.setText(noteQuery);
                 et.setSelection(et.getText().length());
+                et.addTextChangedListener(new android.text.TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence cs, int s1, int c1, int a1) {
+                    }
+                    @Override
+                    public void onTextChanged(CharSequence cs, int s1, int b1, int c1) {
+                        noteQuery = cs.toString().trim();
+                        bind(item);
+                    }
+                    @Override
+                    public void afterTextChanged(android.text.Editable e1) {
+                    }
+                });
                 new MaterialAlertDialogBuilder(this)
                         .setTitle("搜索回忆")
                         .setView(et)
@@ -102,10 +115,7 @@ public class CountdownTimelineActivity extends BaseActivity {
                             noteQuery = "";
                             bind(item);
                         })
-                        .setPositiveButton("搜索", (d2, w2) -> {
-                            noteQuery = et.getText().toString().trim();
-                            bind(item);
-                        })
+                        .setPositiveButton("完成", null)
                         .show();
                 return true;
             }
@@ -188,7 +198,7 @@ public class CountdownTimelineActivity extends BaseActivity {
                     String text = etText.getText().toString().trim();
                     String place = etPlace.getText().toString().trim();
                     if (text.isEmpty() && place.isEmpty()) {
-                        Toast.makeText(this, "写点什么吧", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "写点什么吧", Toast.LENGTH_SHORT);
                         return;
                     }
                     TimelineNoteStore store = TimelineNoteStore.get(this);

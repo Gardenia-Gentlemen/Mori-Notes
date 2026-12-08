@@ -69,7 +69,7 @@ public class NoteEditActivity extends BaseActivity {
             return;
         }
         if (note.inTrash()) {
-            Toast.makeText(this, "该笔记已在回收站，不可编辑", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "该笔记已在回收站，不可编辑", Toast.LENGTH_SHORT);
             finish();
             return;
         }
@@ -135,7 +135,7 @@ public class NoteEditActivity extends BaseActivity {
                 try {
                     imagePicker.launch("image/*");
                 } catch (Exception e) {
-                    Toast.makeText(this, "无法打开图片选择器", Toast.LENGTH_SHORT).show();
+                    com.mori.notebook.util.Tips.show(this, "无法打开图片选择器", Toast.LENGTH_SHORT);
                 }
                 return true;
             }
@@ -218,7 +218,7 @@ public class NoteEditActivity extends BaseActivity {
             list.add(n);
         }
         if (list.isEmpty()) {
-            Toast.makeText(this, "没有可链接的笔记", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "没有可链接的笔记", Toast.LENGTH_SHORT);
             return;
         }
         String[] items = new String[list.size()];
@@ -267,7 +267,7 @@ public class NoteEditActivity extends BaseActivity {
     /** 大纲：解析 Markdown 标题行，点击跳转 */
     private void showOutline() {
         if (!UiPrefs.isOutlineEnabled(this)) {
-            Toast.makeText(this, "大纲已在设置中关闭", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "大纲已在设置中关闭", Toast.LENGTH_SHORT);
             return;
         }
         final String content = et.getText().toString();
@@ -288,7 +288,7 @@ public class NoteEditActivity extends BaseActivity {
             pos += line.length() + 1;
         }
         if (titles.isEmpty()) {
-            Toast.makeText(this, "正文中没有标题（用 # 开头）", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "正文中没有标题（用 # 开头）", Toast.LENGTH_SHORT);
             return;
         }
         BottomSheetDialog sheet = new BottomSheetDialog(this);
@@ -382,9 +382,9 @@ public class NoteEditActivity extends BaseActivity {
             int start = Math.max(0, et.getSelectionStart());
             String md = "\n![" + name + "](file://" + out.getAbsolutePath() + ")\n";
             et.getText().insert(start, md);
-            Toast.makeText(this, "已插入图片", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "已插入图片", Toast.LENGTH_SHORT);
         } catch (Exception e) {
-            Toast.makeText(this, "插入失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "插入失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 
@@ -397,9 +397,9 @@ public class NoteEditActivity extends BaseActivity {
         }
         try {
             String path = ExportUtils.saveText(this, defaultName(), text);
-            Toast.makeText(this, "已导出到 " + path, Toast.LENGTH_LONG).show();
+            com.mori.notebook.util.Tips.show(this, "已导出到 " + path, Toast.LENGTH_LONG);
         } catch (Exception e) {
-            Toast.makeText(this, "导出失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "导出失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 
@@ -407,9 +407,9 @@ public class NoteEditActivity extends BaseActivity {
         try {
             Bitmap bmp = ExportUtils.renderMarkdown(this, et.getText().toString(), 1080);
             String path = ExportUtils.saveBitmap(this, defaultName(), bmp);
-            Toast.makeText(this, "已导出到 " + path, Toast.LENGTH_LONG).show();
+            com.mori.notebook.util.Tips.show(this, "已导出到 " + path, Toast.LENGTH_LONG);
         } catch (Exception e) {
-            Toast.makeText(this, "生成图片失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "生成图片失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 
@@ -484,7 +484,7 @@ public class NoteEditActivity extends BaseActivity {
     private void doUndo() {
         String s = undoStack.undo(snapshot());
         if (s == null) {
-            Toast.makeText(this, "没有可撤销的操作", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "没有可撤销的操作", Toast.LENGTH_SHORT);
             return;
         }
         applySnapshot(s);
@@ -493,7 +493,7 @@ public class NoteEditActivity extends BaseActivity {
     private void doRedo() {
         String s = undoStack.redo(snapshot());
         if (s == null) {
-            Toast.makeText(this, "没有可重做的操作", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "没有可重做的操作", Toast.LENGTH_SHORT);
             return;
         }
         applySnapshot(s);

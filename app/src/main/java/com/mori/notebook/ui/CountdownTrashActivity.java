@@ -80,7 +80,7 @@ public class CountdownTrashActivity extends BaseActivity {
     private void confirmClearTrash() {
         final int count = data.size();
         if (count == 0) {
-            Toast.makeText(this, "回收站已经是空的", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "回收站已经是空的", Toast.LENGTH_SHORT);
             return;
         }
         new MaterialAlertDialogBuilder(this)
@@ -89,7 +89,7 @@ public class CountdownTrashActivity extends BaseActivity {
                 .setPositiveButton("清空", (d, w) -> {
                     int removed = store.clearTrash();
                     reload();
-                    Toast.makeText(this, "已清空 " + removed + " 个", Toast.LENGTH_SHORT).show();
+                    com.mori.notebook.util.Tips.show(this, "已清空 " + removed + " 个", Toast.LENGTH_SHORT);
                 })
                 .setNegativeButton("取消", null)
                 .show();
@@ -103,7 +103,7 @@ public class CountdownTrashActivity extends BaseActivity {
                     if (which == 0) {
                         store.restore(c.id);
                         reload();
-                        Toast.makeText(this, "已恢复", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "已恢复", Toast.LENGTH_SHORT);
                     } else {
                         confirmDeleteForever(c);
                     }

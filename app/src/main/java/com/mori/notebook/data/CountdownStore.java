@@ -36,11 +36,25 @@ public class CountdownStore {
     private final File defaultFile;
     private final List<Countdown> items = new CopyOnWriteArrayList<>();
     private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** 单线程写盘队列：所有落盘串行执行，不占用主线程 */
+    private final java.util.concurrent.ExecutorService io =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "countdown-write");
+                t.setDaemon(true);
+                return t;
+            });
     private final Runnable writer = new Runnable() {
         @Override
         public void run() {
             pending = false;
             writeNow();
+        }
+    };
+    /** 防抖计时器到点后，把写任务丢给 io 线程 */
+    private final Runnable enqueue = new Runnable() {
+        @Override
+        public void run() {
+            io.execute(writer);
         }
     };
     /** 写入防抖：短时间内多次变更只落盘一次 */
@@ -180,22 +194,22 @@ public class CountdownStore {
                 dirty = true;
             }
         }
-        if (dirty) writeNow();
+        if (dirty) io.execute(writer);
         purgeExpired();
     }
     /** 防抖保存：300ms 内的多次变更只落盘一次 */
     public void save() {
         pending = true;
-        ui.removeCallbacks(writer);
-        ui.postDelayed(writer, 300L);
+        ui.removeCallbacks(enqueue);
+        ui.postDelayed(enqueue, 300L);
     }
 
     /** 立即落盘（页面 onPause/onStop 时调用，防丢数据） */
     public void flush() {
         if (!pending) return;
         pending = false;
-        ui.removeCallbacks(writer);
-        writeNow();
+        ui.removeCallbacks(enqueue);
+        io.execute(writer);
     }
 
     private void writeNow() {

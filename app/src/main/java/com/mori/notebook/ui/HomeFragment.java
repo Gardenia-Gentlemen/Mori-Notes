@@ -483,8 +483,7 @@ public class HomeFragment extends Fragment {
                         case 4:
                             store.setPrivate(note.id, true);
                             reload();
-                            Toast.makeText(requireContext(), "已设为隐私笔记，主页下拉可进入",
-                                    Toast.LENGTH_LONG).show();
+                            com.mori.notebook.util.Tips.show(requireContext(), "已设为隐私笔记，主页下拉可进入", Toast.LENGTH_LONG);
                             break;
                         case 5:
                             ShareUtils.shareAsImage(requireActivity(), note);
@@ -732,6 +731,6 @@ public class HomeFragment extends Fragment {
     }
 
     private void toast(String s) {
-        if (isAdded()) Toast.makeText(requireContext(), s, Toast.LENGTH_SHORT).show();
+        if (isAdded()) com.mori.notebook.util.Tips.show(requireContext(), s, Toast.LENGTH_SHORT);
     }
 }

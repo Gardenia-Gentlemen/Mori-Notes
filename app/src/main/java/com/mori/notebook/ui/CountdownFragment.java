@@ -18,6 +18,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.TextView;
 import android.view.ViewGroup;
 import android.widget.Toast;
 import java.util.ArrayList;
@@ -229,6 +230,21 @@ public class CountdownFragment extends Fragment {
         et.setSingleLine(true);
         et.setText(query);
         et.setSelection(et.getText().length());
+        // 边输边筛：不用点确认就能看到结果
+        et.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence cs, int s1, int c1, int a1) {
+            }
+            @Override
+            public void onTextChanged(CharSequence cs, int s1, int b1, int c1) {
+                query = cs.toString().trim();
+                reload();
+                applyToolbar();
+            }
+            @Override
+            public void afterTextChanged(android.text.Editable e1) {
+            }
+        });
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("搜索倒数日")
                 .setView(et)
@@ -237,11 +253,7 @@ public class CountdownFragment extends Fragment {
                     reload();
                     applyToolbar();
                 })
-                .setPositiveButton("搜索", (d, w) -> {
-                    query = et.getText().toString().trim();
-                    reload();
-                    applyToolbar();
-                })
+                .setPositiveButton("完成", null)
                 .show();
     }
 
@@ -558,13 +570,29 @@ public class CountdownFragment extends Fragment {
         helper.attachToRecyclerView(recycler);
     }
 
+    /** 空列表文案：有关键词时提示未匹配，而非「还没有倒数日」。 */
+    private void applyEmptyText() {
+        TextView title = emptyView.findViewById(R.id.tv_empty_title);
+        TextView hint = emptyView.findViewById(R.id.tv_empty_hint);
+        boolean searching = query != null && !query.trim().isEmpty();
+        if (title != null) {
+            title.setText(searching ? "没有匹配的倒数日" : "还没有倒数日");
+        }
+        if (hint != null) {
+            hint.setText(searching
+                    ? "换个关键词试试，或点清除筛选"
+                    : "点右下角 + 记一个重要的日子");
+        }
+    }
     public void reload() {
         if (store == null || adapter == null) {
             return;
         }
         adapter.setData(filtered());
         if (emptyView != null) {
-            emptyView.setVisibility(adapter.isEmpty() ? View.VISIBLE : View.GONE);
+            boolean empty = adapter.isEmpty();
+            emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
+            if (empty) applyEmptyText();
         }
         if (selecting) {
             refreshTitle();
@@ -662,7 +690,7 @@ public class CountdownFragment extends Fragment {
 
     private void toast(String s) {
         if (isAdded()) {
-            Toast.makeText(requireContext(), s, Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(requireContext(), s, Toast.LENGTH_SHORT);
         }
     }
 }

@@ -56,7 +56,7 @@ public final class MoriImporter {
         // 导入严格限定 .mori：无文件名或后缀不符一律拒绝
         if (name == null || name.isEmpty()
                 || !name.toLowerCase(java.util.Locale.US).endsWith(MoriFile.EXT)) {
-            Toast.makeText(act, "仅支持导入 .mori 文件", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(act, "仅支持导入 .mori 文件", Toast.LENGTH_SHORT);
             return;
         }
         String text;
@@ -68,7 +68,7 @@ public final class MoriImporter {
             if ("file".equalsIgnoreCase(uri.getScheme())) {
                 msg += "；请改用「设置 → 整机笔记导入」";
             }
-            Toast.makeText(act, msg, Toast.LENGTH_LONG).show();
+            com.mori.notebook.util.Tips.show(act, msg, Toast.LENGTH_LONG);
             if (cb != null) cb.onFinished();
             return;
         }
@@ -76,7 +76,7 @@ public final class MoriImporter {
         try {
             head = MoriFile.head(text);
         } catch (Exception e) {
-            Toast.makeText(act, "不是有效的 .mori 文件", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(act, "不是有效的 .mori 文件", Toast.LENGTH_SHORT);
             return;
         }
         if (head.optBoolean("encrypted", false)) {
@@ -95,7 +95,7 @@ public final class MoriImporter {
                 .setPositiveButton("导入", (d, w) -> {
                     String pin = et.getText().toString().trim();
                     if (!MoriFile.isValidPin(pin)) {
-                        Toast.makeText(act, "密码必须是 8 位数字", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(act, "密码必须是 8 位数字", Toast.LENGTH_SHORT);
                         return;
                     }
                     finish(act, text, pin, cb);
@@ -111,16 +111,16 @@ public final class MoriImporter {
         try {
             pkg = MoriFile.parse(text, pin);
         } catch (MoriFile.BadPasswordException e) {
-            Toast.makeText(act, "密码错误，无法解密", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(act, "密码错误，无法解密", Toast.LENGTH_SHORT);
             if (cb != null) cb.onFinished();
             return;
         } catch (Exception e) {
-            Toast.makeText(act, "导入失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(act, "导入失败：" + e.getMessage(), Toast.LENGTH_SHORT);
             if (cb != null) cb.onFinished();
             return;
         }
         if (pkg.total() == 0) {
-            Toast.makeText(act, "文件中没有可导入的内容", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(act, "文件中没有可导入的内容", Toast.LENGTH_SHORT);
             if (cb != null) cb.onFinished();
             return;
         }
@@ -160,11 +160,9 @@ public final class MoriImporter {
             int cdCount = importCountdowns(act, pkg.countdowns, merge);
             int todoCount = importTodos(act, pkg.todos, merge);
             int fontCount = importFonts(act, pkg.fonts);
-            Toast.makeText(act,
-                    (merge ? "已合并：" : "已追加：") + summary(noteCount, cdCount, todoCount, fontCount),
-                    Toast.LENGTH_LONG).show();
+            com.mori.notebook.util.Tips.show(act, (merge ? "已合并：" : "已追加：") + summary(noteCount, cdCount, todoCount, fontCount), Toast.LENGTH_LONG);
         } catch (Exception e) {
-            Toast.makeText(act, "导入失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(act, "导入失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
         if (cb != null) cb.onFinished();
     }

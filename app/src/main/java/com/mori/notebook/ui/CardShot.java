@@ -25,7 +25,7 @@ final class CardShot {
     }
 
     private static void toast(Activity a, String msg) {
-        Toast.makeText(a, msg, Toast.LENGTH_SHORT).show();
+        com.mori.notebook.util.Tips.show(a, msg, Toast.LENGTH_SHORT);
     }
 
     /** 把整屏画成一张图（临时隐藏菜单与提示文字）。 */

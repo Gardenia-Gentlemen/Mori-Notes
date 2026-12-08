@@ -124,7 +124,7 @@ public final class ShareUtils {
     /** 拉起系统分享面板分享一段文字 */
     private static void shareText(Context ctx, String subject, String text, String chooserTitle) {
         if (text == null || text.trim().isEmpty()) {
-            Toast.makeText(ctx, "没有可分享的内容", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "没有可分享的内容", Toast.LENGTH_SHORT);
             return;
         }
         try {
@@ -136,7 +136,7 @@ public final class ShareUtils {
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(chooser);
         } catch (Exception e) {
-            Toast.makeText(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 
@@ -146,14 +146,14 @@ public final class ShareUtils {
             Bitmap bmp = renderNote(ctx, note);
             shareBitmap(ctx, bmp, safeName(note), note.title == null ? "" : note.title, "分享笔记图片");
         } catch (Exception e) {
-            Toast.makeText(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 
     /** 多条笔记竖向拼接后分享为一张图片 */
     public static void shareNotesAsImage(Context ctx, List<Note> notes) {
         if (notes == null || notes.isEmpty()) {
-            Toast.makeText(ctx, "没有可分享的内容", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "没有可分享的内容", Toast.LENGTH_SHORT);
             return;
         }
         try {
@@ -180,7 +180,7 @@ public final class ShareUtils {
             }
             shareBitmap(ctx, out, "笔记合集_" + notes.size() + "条", "笔记合集", "分享笔记图片");
         } catch (Exception e) {
-            Toast.makeText(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 
@@ -300,7 +300,7 @@ public final class ShareUtils {
     /** 倒数日分享为图片；4:3 横版 + 模糊背景 */
     public static void shareCountdownsAsImage(Context ctx, List<Countdown> list) {
         if (list == null || list.isEmpty()) {
-            Toast.makeText(ctx, "没有可分享的倒数日", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "没有可分享的倒数日", Toast.LENGTH_SHORT);
             return;
         }
         try {
@@ -308,14 +308,14 @@ public final class ShareUtils {
             shareBitmap(ctx, out, "倒数日" + (list.size() > 1 ? "合集" : ""),
                     "倒数日", "分享倒数日图片");
         } catch (Exception e) {
-            Toast.makeText(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 
     /** 保存倒数日卡片图到 Download/mori_notes/；多条时每条单独存一张，不合并长图 */
     public static void saveCountdownsImage(Context ctx, List<Countdown> list) {
         if (list == null || list.isEmpty()) {
-            Toast.makeText(ctx, "没有可保存的倒数日", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "没有可保存的倒数日", Toast.LENGTH_SHORT);
             return;
         }
         String stamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US)
@@ -343,13 +343,11 @@ public final class ShareUtils {
             }
         }
         if (ok == 0) {
-            Toast.makeText(ctx, "保存失败：" + (err == null ? "未知错误" : err),
-                    Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "保存失败：" + (err == null ? "未知错误" : err), Toast.LENGTH_SHORT);
         } else if (many) {
-            Toast.makeText(ctx, "已分开保存 " + ok + " 张到 Download/" + ExportUtils.DIR_NAME + "/",
-                    Toast.LENGTH_LONG).show();
+            com.mori.notebook.util.Tips.show(ctx, "已分开保存 " + ok + " 张到 Download/" + ExportUtils.DIR_NAME + "/", Toast.LENGTH_LONG);
         } else {
-            Toast.makeText(ctx, "已保存到 " + last, Toast.LENGTH_LONG).show();
+            com.mori.notebook.util.Tips.show(ctx, "已保存到 " + last, Toast.LENGTH_LONG);
         }
     }
 
@@ -366,7 +364,7 @@ public final class ShareUtils {
     /** 单条倒数日分享为图片 */
     public static void shareCountdownAsImage(Context ctx, Countdown c) {
         if (c == null) {
-            Toast.makeText(ctx, "没有可分享的倒数日", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "没有可分享的倒数日", Toast.LENGTH_SHORT);
             return;
         }
         shareCountdownsAsImage(ctx, java.util.Collections.singletonList(c));
@@ -681,7 +679,7 @@ public final class ShareUtils {
             chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(chooser);
         } catch (Exception e) {
-            Toast.makeText(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
     }
 }

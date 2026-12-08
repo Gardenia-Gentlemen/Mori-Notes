@@ -333,8 +333,7 @@ public class MarkdownRenderer {
             }
         }
         if (hit == null) {
-            android.widget.Toast.makeText(c, "还没有标题为「" + key + "」的笔记",
-                    android.widget.Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(c, "还没有标题为「" + key + "」的笔记", android.widget.Toast.LENGTH_SHORT);
             return;
         }
         android.content.Intent i = new android.content.Intent(c,

@@ -175,7 +175,7 @@ public class CountdownEditActivity extends BaseActivity {
             editDayStart = -1;
             editCardMask = -1;
             bindDayStartMask();
-            Toast.makeText(this, "已恢复跟随全局设置", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "已恢复跟随全局设置", Toast.LENGTH_SHORT);
         });
 
         etTitle.setText(item.title == null ? "" : item.title);
@@ -229,7 +229,7 @@ public class CountdownEditActivity extends BaseActivity {
                     if (src == null) return;
                     String saved = Gallery.save(this, src);
                     if (saved == null) {
-                        Toast.makeText(this, "无法读取这张图片", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "无法读取这张图片", Toast.LENGTH_SHORT);
                         return;
                     }
                     Gallery.deleteCopy(this, bgUri);
@@ -244,7 +244,7 @@ public class CountdownEditActivity extends BaseActivity {
             try {
                 bgPicker.launch(Gallery.intent());
             } catch (Exception e) {
-                Toast.makeText(this, "无法打开相册", Toast.LENGTH_SHORT).show();
+                com.mori.notebook.util.Tips.show(this, "无法打开相册", Toast.LENGTH_SHORT);
             }
         });
         tvBgClear.setOnClickListener(v -> {
@@ -473,7 +473,7 @@ public class CountdownEditActivity extends BaseActivity {
                     int i = selM[0];
                     long t = LunarUtil.fromLunar(y, monthNums[i], npD.getValue(), monthLeaps[i]);
                     if (t <= 0) {
-                        Toast.makeText(this, "这个农历日期不存在", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "这个农历日期不存在", Toast.LENGTH_SHORT);
                         return;
                     }
                     pickedDate = t;
@@ -677,11 +677,11 @@ public class CountdownEditActivity extends BaseActivity {
         String title = etTitle.getText().toString().trim();
         if (title.isEmpty()) {
             if (isNew && !toast) return false;
-            Toast.makeText(this, "写点什么吧", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "写点什么吧", Toast.LENGTH_SHORT);
             return false;
         }
         if (pickedDate <= 0) {
-            Toast.makeText(this, "先选一个日子", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "先选一个日子", Toast.LENGTH_SHORT);
             return false;
         }
         if (isNew) {
@@ -720,10 +720,9 @@ public class CountdownEditActivity extends BaseActivity {
         setResult(RESULT_OK);
         if (toast) {
             if (isNew && Countdown.MODE_UP.equals(item.mode)) {
-                Toast.makeText(this, "已创建累计模式，你有 24 小时时间添加旧回忆",
-                        Toast.LENGTH_LONG).show();
+                com.mori.notebook.util.Tips.show(this, "已创建累计模式，你有 24 小时时间添加旧回忆", Toast.LENGTH_LONG);
             } else {
-                Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
+                com.mori.notebook.util.Tips.show(this, "已保存", Toast.LENGTH_SHORT);
             }
         }
         return true;

@@ -1,7 +1,6 @@
 package com.mori.notebook;
 
 import com.mori.notebook.data.BackupSnapshot;
-import com.mori.notebook.data.BuiltinFonts;
 import com.mori.notebook.data.CountdownTime;
 import com.mori.notebook.util.CountdownPrefs;
 import com.mori.notebook.util.UiPrefs;
@@ -24,8 +23,6 @@ public class NotebookApp extends Application {
         if (CountdownPrefs.getSeenSystemTimeZone(this).isEmpty()) {
             CountdownPrefs.setSeenSystemTimeZone(this, java.util.TimeZone.getDefault().getID());
         }
-        // 内置字体：首次启动/升级后首次启动把 assets/fonts 的字体解到字体库
-        BuiltinFonts.ensure(this);
         // 待办提醒通知渠道（幂等）
         TodoReceiver.ensureChannel(this);
         // v1.12 每日首次启动在后台留一份本地快照

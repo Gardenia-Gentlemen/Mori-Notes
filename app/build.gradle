@@ -17,8 +17,8 @@ android {
         applicationId "com.mori.notebook"
         minSdk 24
         targetSdk 37
-        versionCode 32
-        versionName "1.12.3"
+        versionCode 33
+        versionName "1.12.4"
     }
 
     signingConfigs {
@@ -34,7 +34,9 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (keystoreProps.getProperty('storeFile') != null) {
                 signingConfig signingConfigs.release
             }
@@ -46,6 +48,11 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.all {
+            useJUnitPlatform()
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -60,4 +67,8 @@ dependencies {
     implementation 'androidx.fragment:fragment:1.5.4'
     // 解压带密码（AES/ZipCrypto）的字体压缩包，Java 标准库不支持
     implementation 'net.lingala.zip4j:zip4j:2.11.5'
+    // 纯 JVM 单元测试（离线缓存里只有 JUnit5）
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.10.0'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.10.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.0'
 }

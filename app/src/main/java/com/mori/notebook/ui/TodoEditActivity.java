@@ -211,7 +211,7 @@ public class TodoEditActivity extends BaseActivity {
         List<Todo.SubTask> subs = collectSubtasks();
         if (title.isEmpty() && note.isEmpty() && subs.isEmpty()) {
             if (isNew && !toast) return false;   // 空的新建直接丢弃
-            Toast.makeText(this, "内容不能为空", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "内容不能为空", Toast.LENGTH_SHORT);
             return false;
         }
         if (isNew) {
@@ -236,7 +236,7 @@ public class TodoEditActivity extends BaseActivity {
         store.put(todo);
         saved = true;
         setResult(RESULT_OK);
-        if (toast) Toast.makeText(this, "已保存", Toast.LENGTH_SHORT).show();
+        if (toast) com.mori.notebook.util.Tips.show(this, "已保存", Toast.LENGTH_SHORT);
         return true;
     }
 

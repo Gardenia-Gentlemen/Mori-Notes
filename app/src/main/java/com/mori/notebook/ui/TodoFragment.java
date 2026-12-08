@@ -265,6 +265,6 @@ public class TodoFragment extends Fragment {
     }
 
     private void toast(String s) {
-        if (isAdded()) Toast.makeText(requireContext(), s, Toast.LENGTH_SHORT).show();
+        if (isAdded()) com.mori.notebook.util.Tips.show(requireContext(), s, Toast.LENGTH_SHORT);
     }
 }

@@ -75,7 +75,7 @@ public class SettingsFragment extends Fragment {
         restoreLauncher = registerForActivityResult(
                 new ActivityResultContracts.OpenDocument(), uri -> {
                     if (uri == null) return;
-                    restoreFromZip(uri);
+                    if (backup != null) backup.restoreFromZip(uri);
                 });
 
         exportLauncher = registerForActivityResult(
@@ -198,172 +198,33 @@ public class SettingsFragment extends Fragment {
 
     // ================= v1.12 本地快照 / 备份包 =================
     private ActivityResultLauncher<String[]> restoreLauncher;
-    private TextView tvBackupState;
-
+    private BackupSection backup;
     private void bindBackup(View v) {
-        tvBackupState = v.findViewById(R.id.tv_backup_state);
-        refreshBackupState();
-        MaterialButton btnList = v.findViewById(R.id.btn_backup_list);
-        btnList.setOnClickListener(x -> showSnapshotList());
-        MaterialButton btnNow = v.findViewById(R.id.btn_backup_now);
-        btnNow.setOnClickListener(x -> doBackupNow());
-        MaterialButton btnExport = v.findViewById(R.id.btn_backup_export);
-        btnExport.setOnClickListener(x -> exportBackupPackage());
-        MaterialButton btnRestore = v.findViewById(R.id.btn_backup_restore);
-        btnRestore.setOnClickListener(x ->
-                restoreLauncher.launch(new String[]{"application/zip", "application/octet-stream"}));
-    }
-
-    private void refreshBackupState() {
-        if (tvBackupState == null || !isAdded()) return;
-        java.util.List<BackupSnapshot.Entry> list = BackupSnapshot.list(requireContext());
-        if (list.isEmpty()) {
-            tvBackupState.setText("还没有快照。每天首次打开时会自动留一份，也可以点下面「立即备份」。");
-            return;
-        }
-        BackupSnapshot.Entry e = list.get(0);
-        tvBackupState.setText("已保留 " + list.size() + " 份，最近一份 "
-                + e.title() + "（" + e.detail() + "）。含图片与字体。");
-    }
-
-    private void doBackupNow() {
-        final android.content.Context c = requireContext();
-        toast("正在备份…");
-        new Thread(() -> {
-            String msg;
-            try {
-                BackupSnapshot.Entry e = BackupSnapshot.snapshot(c, "manual-");
-                msg = "已备份：" + e.detail();
-            } catch (Exception ex) {
-                msg = "备份失败：" + ex.getMessage();
+        TextView state = v.findViewById(R.id.tv_backup_state);
+        backup = new BackupSection(new BackupSection.Host() {
+            @Override
+            public android.content.Context ctx() {
+                return requireContext();
             }
-            final String m = msg;
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(() -> {
-                    toast(m);
-                    refreshBackupState();
-                });
+            @Override
+            public boolean alive() {
+                return isAdded() && getActivity() != null;
             }
-        }, "mori-backup-now").start();
-    }
-
-    private void showSnapshotList() {
-        final java.util.List<BackupSnapshot.Entry> list = BackupSnapshot.list(requireContext());
-        if (list.isEmpty()) {
-            toast("暂无快照，先点「立即备份」");
-            return;
-        }
-        final String[] items = new String[list.size()];
-        for (int i = 0; i < list.size(); i++) {
-            items[i] = list.get(i).title() + "　" + list.get(i).detail();
-        }
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("本地快照（点按可还原）")
-                .setItems(items, (d, w) -> confirmRestore(list.get(w)))
-                .setNeutralButton("立即备份", (d, w) -> doBackupNow())
-                .setNegativeButton("关闭", null)
-                .show();
-    }
-
-    private void confirmRestore(final BackupSnapshot.Entry e) {
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle("还原到 " + e.title())
-                .setMessage(e.detail()
-                        + "\n\n同 id 的笔记、待办、倒数日会写回快照里的内容；快照之后新增的条目保留。"
-                        + "\n还原前会自动把当前状态另存一份，可再退回。")
-                .setPositiveButton("还原", (d, w) -> doRestore(e.file))
-                .setNeutralButton("删除此快照", (d, w) -> {
-                    BackupSnapshot.delete(e);
-                    refreshBackupState();
-                    toast("已删除该快照");
-                })
-                .setNegativeButton("取消", null)
-                .show();
-    }
-
-    private void doRestore(final java.io.File f) {
-        final android.content.Context c = requireContext();
-        toast("正在还原…");
-        new Thread(() -> {
-            String msg;
-            try {
-                msg = BackupSnapshot.restore(c, f);
-            } catch (Exception ex) {
-                msg = "还原失败：" + ex.getMessage();
+            @Override
+            public void ui(Runnable r) {
+                if (getActivity() != null) getActivity().runOnUiThread(r);
             }
-            final String m = msg;
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(() -> {
-                    toast(m);
-                    refreshBackupState();
-                });
+            @Override
+            public void tip(String msg) {
+                toast(msg);
             }
-        }, "mori-backup-restore").start();
+            @Override
+            public void pickRestoreZip() {
+                restoreLauncher.launch(new String[]{"application/zip", "application/octet-stream"});
+            }
+        }, state);
+        backup.bind(v);
     }
-
-    private void exportBackupPackage() {
-        final android.content.Context c = requireContext();
-        toast("正在生成备份包…");
-        new Thread(() -> {
-            try {
-                BackupSnapshot.Entry e = BackupSnapshot.snapshot(c, "export-");
-                final java.io.File share = BackupSnapshot.plainCopy(c, e.file);
-                final android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
-                        c, c.getPackageName() + ".fileprovider", share);
-                if (getActivity() == null) return;
-                getActivity().runOnUiThread(() -> {
-                    android.content.Intent i = new android.content.Intent(
-                            android.content.Intent.ACTION_SEND);
-                    i.setType("application/zip");
-                    i.putExtra(android.content.Intent.EXTRA_STREAM, uri);
-                    i.putExtra(android.content.Intent.EXTRA_SUBJECT,
-                            "Mori Notes 备份 " + e.title());
-                    i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    try {
-                        startActivity(android.content.Intent.createChooser(i, "导出备份包"));
-                    } catch (Exception ex) {
-                        toast("没有可用的分享应用");
-                    }
-                    refreshBackupState();
-                });
-            } catch (Exception ex) {
-                final String m = "生成失败：" + ex.getMessage();
-                if (getActivity() != null) getActivity().runOnUiThread(() -> toast(m));
-            }
-        }, "mori-backup-export").start();
-    }
-
-    /** 从用户选中的 zip 备份包还原 */
-    private void restoreFromZip(final android.net.Uri uri) {
-        final android.content.Context c = requireContext();
-        toast("正在还原…");
-        new Thread(() -> {
-            java.io.File tmp = new java.io.File(c.getCacheDir(), "restore-import.zip");
-            String msg;
-            try {
-                try (java.io.InputStream in = c.getContentResolver().openInputStream(uri);
-                     java.io.FileOutputStream out = new java.io.FileOutputStream(tmp)) {
-                    if (in == null) throw new java.io.IOException("无法读取所选文件");
-                    byte[] buf = new byte[16384];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                }
-                msg = BackupSnapshot.restore(c, tmp);
-            } catch (Exception ex) {
-                msg = "还原失败：" + ex.getMessage();
-            } finally {
-                tmp.delete();
-            }
-            final String m = msg;
-            if (getActivity() != null) {
-                getActivity().runOnUiThread(() -> {
-                    toast(m);
-                    refreshBackupState();
-                });
-            }
-        }, "mori-backup-import").start();
-    }
-
     @Override
     public void onResume() {
         super.onResume();
@@ -409,6 +270,11 @@ public class SettingsFragment extends Fragment {
     }
 
     private void askOldPin() {
+        long left = PrivacyPrefs.lockRemainingMs(requireContext());
+        if (left > 0) {
+            toast("错误次数过多，请 " + ((left + 999) / 1000) + " 秒后再试");
+            return;
+        }
         final android.widget.EditText et = pinInput("旧密码");
         new com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
                 .setTitle("验证旧密码")
@@ -417,7 +283,10 @@ public class SettingsFragment extends Fragment {
                     if (PrivacyPrefs.verifyPin(requireContext(), et.getText().toString().trim())) {
                         chooseNewPasswordMode();
                     } else {
-                        toast("密码错误");
+                        long wait = PrivacyPrefs.lockRemainingMs(requireContext());
+                        toast(wait > 0
+                                ? "错误次数过多，请 " + ((wait + 999) / 1000) + " 秒后再试"
+                                : "密码错误");
                     }
                 })
                 .setNegativeButton("取消", null)
@@ -785,7 +654,7 @@ public class SettingsFragment extends Fragment {
 
 
     private void toast(String s) {
-        if (isAdded()) Toast.makeText(requireContext(), s, Toast.LENGTH_SHORT).show();
+        if (isAdded()) com.mori.notebook.util.Tips.show(requireContext(), s, Toast.LENGTH_SHORT);
     }
 
     private String versionLabel() {

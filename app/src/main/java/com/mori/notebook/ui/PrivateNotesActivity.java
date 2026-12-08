@@ -115,7 +115,7 @@ public class PrivateNotesActivity extends BaseActivity {
                     if (result.getResultCode() == RESULT_OK) {
                         unlockSuccess();
                     } else {
-                        Toast.makeText(this, "未通过验证", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "未通过验证", Toast.LENGTH_SHORT);
                     }
                 });
 
@@ -191,7 +191,7 @@ public class PrivateNotesActivity extends BaseActivity {
                 .setItems(items, (d, which) -> {
                     if (which == 1) {
                         PrivacyPrefs.useDeviceCredential(this);
-                        Toast.makeText(this, "已使用手机锁屏密码", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "已使用手机锁屏密码", Toast.LENGTH_SHORT);
                         requestUnlock();
                     } else {
                         askNewPin(this::unlockSuccess);
@@ -212,7 +212,7 @@ public class PrivateNotesActivity extends BaseActivity {
         if (PrivacyPrefs.isDeviceMode(this)) {
             Intent i = PrivacyPrefs.deviceCredentialIntent(this, "解锁隐私笔记", "验证手机锁屏密码");
             if (i == null) {
-                Toast.makeText(this, "本机未设置锁屏密码，请在设置里重设隐私密码", Toast.LENGTH_LONG).show();
+                com.mori.notebook.util.Tips.show(this, "本机未设置锁屏密码，请在设置里重设隐私密码", Toast.LENGTH_LONG);
                 return;
             }
             authenticating = true;
@@ -220,7 +220,7 @@ public class PrivateNotesActivity extends BaseActivity {
                 deviceLauncher.launch(i);
             } catch (Exception e) {
                 authenticating = false;
-                Toast.makeText(this, "无法打开系统验证：" + e.getMessage(), Toast.LENGTH_SHORT).show();
+                com.mori.notebook.util.Tips.show(this, "无法打开系统验证：" + e.getMessage(), Toast.LENGTH_SHORT);
             }
         } else {
             askPin();
@@ -228,6 +228,7 @@ public class PrivateNotesActivity extends BaseActivity {
     }
 
     private void askPin() {
+        if (showLockHint()) return;
         EditText et = pinInput("隐私密码");
         new MaterialAlertDialogBuilder(this)
                 .setTitle("输入隐私密码")
@@ -235,14 +236,23 @@ public class PrivateNotesActivity extends BaseActivity {
                 .setPositiveButton("解锁", (d, w) -> {
                     if (PrivacyPrefs.verifyPin(this, et.getText().toString().trim())) {
                         unlockSuccess();
-                    } else {
-                        Toast.makeText(this, "密码错误", Toast.LENGTH_SHORT).show();
+                    } else if (!showLockHint()) {
+                        com.mori.notebook.util.Tips.show(this, "密码错误", Toast.LENGTH_SHORT);
                     }
                 })
                 .setNegativeButton("取消", null)
                 .show();
     }
 
+    /** 锁定期内直接挡住并告知还要等多久；返回 true 表示仍在锁定 */
+    private boolean showLockHint() {
+        long left = PrivacyPrefs.lockRemainingMs(this);
+        if (left <= 0) return false;
+        long sec = (left + 999) / 1000;
+        com.mori.notebook.util.Tips.show(this, "错误次数过多，请 " + sec + " 秒后再试",
+                Toast.LENGTH_LONG);
+        return true;
+    }
     /** 设置新密码：两次输入 */
     private void askNewPin(Runnable done) {
         EditText p1 = pinInput("新密码（4 位以上数字）");
@@ -260,15 +270,15 @@ public class PrivateNotesActivity extends BaseActivity {
                     String a = p1.getText().toString().trim();
                     String c = p2.getText().toString().trim();
                     if (a.length() < 4) {
-                        Toast.makeText(this, "密码至少 4 位数字", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "密码至少 4 位数字", Toast.LENGTH_SHORT);
                         return;
                     }
                     if (!a.equals(c)) {
-                        Toast.makeText(this, "两次输入不一致", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "两次输入不一致", Toast.LENGTH_SHORT);
                         return;
                     }
                     PrivacyPrefs.setPin(this, a);
-                    Toast.makeText(this, "隐私密码已设置", Toast.LENGTH_SHORT).show();
+                    com.mori.notebook.util.Tips.show(this, "隐私密码已设置", Toast.LENGTH_SHORT);
                     done.run();
                 })
                 .setNegativeButton("取消", (d, w) -> finish())
@@ -305,7 +315,7 @@ public class PrivateNotesActivity extends BaseActivity {
                     } else if (which == 1) {
                         store.setPrivate(note.id, false);
                         reload();
-                        Toast.makeText(this, "已移出隐私笔记", Toast.LENGTH_SHORT).show();
+                        com.mori.notebook.util.Tips.show(this, "已移出隐私笔记", Toast.LENGTH_SHORT);
                     } else if (which == 2) {
                         ShareUtils.shareAsImage(this, note);
                     } else if (which == 3) {
@@ -314,7 +324,7 @@ public class PrivateNotesActivity extends BaseActivity {
                                 .setPositiveButton("删除", (dd, w) -> {
                                     store.moveToTrash(note.id);
                                     reload();
-                                    Toast.makeText(this, "已移入回收站", Toast.LENGTH_SHORT).show();
+                                    com.mori.notebook.util.Tips.show(this, "已移入回收站", Toast.LENGTH_SHORT);
                                 })
                                 .setNegativeButton("取消", null)
                                 .show();
@@ -388,7 +398,7 @@ public class PrivateNotesActivity extends BaseActivity {
     private void batchSetNormal() {
         final List<String> ids = adapter.selectedIds();
         if (ids.isEmpty()) {
-            Toast.makeText(this, "请先选择笔记", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "请先选择笔记", Toast.LENGTH_SHORT);
             return;
         }
         new MaterialAlertDialogBuilder(this)
@@ -397,7 +407,7 @@ public class PrivateNotesActivity extends BaseActivity {
                     int n = store.setPrivateBatch(ids, false);
                     exitSelection();
                     reload();
-                    Toast.makeText(this, "已移出隐私笔记 " + n + " 条", Toast.LENGTH_SHORT).show();
+                    com.mori.notebook.util.Tips.show(this, "已移出隐私笔记 " + n + " 条", Toast.LENGTH_SHORT);
                 })
                 .setNegativeButton("取消", null)
                 .show();
@@ -406,7 +416,7 @@ public class PrivateNotesActivity extends BaseActivity {
     private void batchDelete() {
         final List<String> ids = adapter.selectedIds();
         if (ids.isEmpty()) {
-            Toast.makeText(this, "请先选择笔记", Toast.LENGTH_SHORT).show();
+            com.mori.notebook.util.Tips.show(this, "请先选择笔记", Toast.LENGTH_SHORT);
             return;
         }
         new MaterialAlertDialogBuilder(this)
@@ -415,7 +425,7 @@ public class PrivateNotesActivity extends BaseActivity {
                     int n = store.moveToTrashBatch(ids);
                     exitSelection();
                     reload();
-                    Toast.makeText(this, "已移入回收站 " + n + " 条", Toast.LENGTH_SHORT).show();
+                    com.mori.notebook.util.Tips.show(this, "已移入回收站 " + n + " 条", Toast.LENGTH_SHORT);
                 })
                 .setNegativeButton("取消", null)
                 .show();
