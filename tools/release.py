@@ -91,6 +91,16 @@ def changelog_body(version):
     return m.group(1).strip()
 
 
+def release_body(version):
+    """Release 正文：优先用 releases/v<v>/RELEASE.md，否则回落到 CHANGELOG 章节。"""
+    p = os.path.join(ROOT, "releases", "v" + version, "RELEASE.md")
+    if os.path.exists(p):
+        txt = io.open(p, encoding="utf-8").read().strip()
+        if txt:
+            return txt
+    return changelog_body(version)
+
+
 def snapshot_src(version):
     dst = os.path.join(ROOT, "releases", "v" + version, "src")
     if os.path.isdir(dst):
@@ -234,7 +244,7 @@ def main():
 
     prev = existing[-1] if existing else None
     print("新版本 v%s，上一版本 v%s" % (v, prev or "无"))
-    body = changelog_body(v)
+    body = release_body(v)
     note_tmp = "/tmp/mori_notes-v%s-release.md" % v
     io.open(note_tmp, "w", encoding="utf-8").write(body + "\n")
     print("更新日志: %d 字 -> %s" % (len(body), note_tmp))
