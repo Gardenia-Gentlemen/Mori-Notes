@@ -613,7 +613,7 @@ public class CountdownFragment extends Fragment {
     public void onResume() {
         super.onResume();
         if (store != null) {
-            store.reload();
+            // 不再每次回到列表就重读磁盘：刚建的条目还没落盘时会被清掉
             store.postLoaded(this::reload);
         }
         reload();

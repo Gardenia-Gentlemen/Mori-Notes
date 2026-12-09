@@ -57,6 +57,12 @@ public class CountdownStore {
             io.execute(writer);
         }
     };
+    /** 保护 items 的加载与合并：后台加载不能把刚保存的条目清掉 */
+    private final Object lock = new Object();
+    /** 内存里是否有磁盘尚未落盘的改动（决定加载时是否合并） */
+    private volatile boolean mutated;
+    /** 变更版本号：只有写盘成功且期间没有新变更，才允许清掉 mutated */
+    private final java.util.concurrent.atomic.AtomicLong version = new java.util.concurrent.atomic.AtomicLong();
     /** 写入防抖：短时间内多次变更只落盘一次 */
     private volatile boolean pending;
     private volatile boolean loaded;
@@ -142,6 +148,7 @@ public class CountdownStore {
 
     /** 后台重新加载（切换存储目录后） */
     public void reload() {
+        mutated = false;
         loaded = false;
         new Thread(new Runnable() {
             @Override
@@ -162,7 +169,7 @@ public class CountdownStore {
     }
 
     private void loadSync() {
-        items.clear();
+        java.util.List<Countdown> disk = new ArrayList<>();
         Uri tree = tree();
         String text = null;
         try {
@@ -173,32 +180,62 @@ public class CountdownStore {
             }
         } catch (Exception ignored) {
         }
-        if (text == null || text.trim().isEmpty()) return;
         boolean changed = false;
         long today = CountdownTime.today();
-        try {
-            JSONArray arr = new JSONArray(text);
-            for (int i = 0; i < arr.length(); i++) {
-                Countdown c = Countdown.fromJson(arr.getJSONObject(i));
-                if (CountdownTime.advance(c, today)) {
-                    changed = true;
+        if (text != null && !text.trim().isEmpty()) {
+            try {
+                JSONArray arr = new JSONArray(text);
+                for (int i = 0; i < arr.length(); i++) {
+                    Countdown c = Countdown.fromJson(arr.getJSONObject(i));
+                    if (CountdownTime.advance(c, today)) changed = true;
+                    disk.add(c);
                 }
-                items.add(c);
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
         }
-        boolean dirty = changed;
+        synchronized (lock) {
+            if (mergeLoaded(items, disk, mutated)) changed = true;
+        }
+        if (changed) io.execute(writer);
+        purgeExpired();
+    }
+    /**
+     * 把磁盘数据合并进内存列表。
+     *
+     * @param mutated 内存里是否有尚未落盘的改动（刚新建/编辑过）
+     * @return 是否给条目补了排序号（需要回写磁盘）
+     */
+    static boolean mergeLoaded(List<Countdown> items, List<Countdown> disk, boolean mutated) {
+        if (mutated) {
+            // 内存更新更可信：只补磁盘独有的条目，不覆盖内存里尚未落盘的改动
+            for (Countdown c : disk) {
+                boolean exists = false;
+                for (Countdown e : items) {
+                    if (e.id.equals(c.id)) {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists) items.add(c);
+            }
+        } else {
+            items.clear();
+            items.addAll(disk);
+        }
+        boolean changed = false;
         for (int i = 0; i < items.size(); i++) {
             if (items.get(i).sortIndex < 0) {
                 items.get(i).sortIndex = i;
-                dirty = true;
+                changed = true;
             }
         }
-        if (dirty) io.execute(writer);
-        purgeExpired();
+        return changed;
     }
+
     /** 防抖保存：300ms 内的多次变更只落盘一次 */
     public void save() {
+        version.incrementAndGet();
+        mutated = true;
         pending = true;
         ui.removeCallbacks(enqueue);
         ui.postDelayed(enqueue, 300L);
@@ -213,6 +250,7 @@ public class CountdownStore {
     }
 
     private void writeNow() {
+        long snapshot = version.get();
         JSONArray arr = new JSONArray();
         for (Countdown c : items) arr.put(c.toJson());
         String data = arr.toString();
@@ -222,6 +260,10 @@ public class CountdownStore {
                 StoreFile.write(app, tree, StoreFile.NAME_COUNTDOWN, data);
             } else {
                 LocalStore.writeText(defaultFile, data);
+            }
+            // 落盘成功且这份数据已包含全部内存改动：之后的加载可以正常覆盖内存
+            synchronized (lock) {
+                if (version.get() == snapshot) mutated = false;
             }
         } catch (Exception ignored) {
         }
