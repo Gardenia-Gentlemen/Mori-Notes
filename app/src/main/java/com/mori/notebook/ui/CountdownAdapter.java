@@ -202,7 +202,8 @@ public class CountdownAdapter extends RecyclerView.Adapter<RecyclerView.ViewHold
                 r.unit = "天前";
             }
         }
-        r.dateText = CountdownTime.formatDate(c.date);
+        r.dateText = CountdownTime.formatDate(c.date)
+                + (c.remindDays >= 0 ? "  \u23f0" : "");
         String anniv = CountdownTime.anniversaryText(c, today);
         r.anniv = TextUtils.isEmpty(anniv) ? null : anniv;
         String msg = c.annivMessage == null ? "" : c.annivMessage.trim();

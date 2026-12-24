@@ -7,6 +7,7 @@
  */
 package com.mori.notebook.data;
 
+import com.mori.notebook.util.CountdownAlarm;
 import com.mori.notebook.util.UiPrefs;
 
 import android.content.Context;
@@ -67,6 +68,14 @@ public class CountdownStore {
     private volatile boolean pending;
     private volatile boolean loaded;
     private final List<Runnable> afters = new java.util.ArrayList<>();
+    /** 重新加载完成后的回调（列表页据此刷新） */
+    private final List<Runnable> reloadListeners = new CopyOnWriteArrayList<>();
+    public void addReloadListener(Runnable r) {
+        if (r != null && !reloadListeners.contains(r)) reloadListeners.add(r);
+    }
+    public void removeReloadListener(Runnable r) {
+        if (r != null) reloadListeners.remove(r);
+    }
     private CountdownStore(Context context) {
         app = context;
         defaultFile = new File(context.getFilesDir(), StoreFile.NAME_COUNTDOWN);
@@ -105,11 +114,16 @@ public class CountdownStore {
     private void fireLoaded() {
         List<Runnable> list;
         synchronized (afters) {
-            if (afters.isEmpty()) return;
             list = new java.util.ArrayList<>(afters);
             afters.clear();
         }
         for (Runnable r : list) {
+            try {
+                r.run();
+            } catch (Exception ignored) {
+            }
+        }
+        for (Runnable r : reloadListeners) {
             try {
                 r.run();
             } catch (Exception ignored) {
@@ -318,11 +332,19 @@ public class CountdownStore {
             existing.repeatInterval = c.repeatInterval;
             existing.bgUri = c.bgUri;
             existing.sortIndex = c.sortIndex;
+            existing.dayStartHour = c.dayStartHour;
+            existing.cardMask = c.cardMask;
+            existing.remindDays = c.remindDays;
+            existing.remindDaysList = c.remindDaysList == null
+                    ? new int[0] : c.remindDaysList.clone();
+            existing.remindHour = c.remindHour;
+            existing.remindMinute = c.remindMinute;
         } else {
             if (c.sortIndex < 0) c.sortIndex = maxIndex() + 1;
             items.add(c);
         }
         save();
+        CountdownAlarm.schedule(app, existing != null ? existing : c);
     }
     private int maxIndex() {
         int max = -1;
@@ -354,7 +376,9 @@ public class CountdownStore {
     public void delete(String id) {
         Countdown c = find(id);
         if (c != null && !c.inTrash()) c.deletedAt = System.currentTimeMillis();
+        if (c != null) CountdownAlarm.cancel(app, id);
         save();
+        purgeExpired();
     }
 
     /** 批量软删除：移入回收站。 */
@@ -366,10 +390,12 @@ public class CountdownStore {
             if (c.inTrash()) continue;
             if (ids.contains(c.id)) {
                 c.deletedAt = now;
+                CountdownAlarm.cancel(app, c.id);
                 n++;
             }
         }
         save();
+        purgeExpired();
         return n;
     }
 
@@ -398,10 +424,21 @@ public class CountdownStore {
         return Math.max(0L, left);
     }
 
-    /** 清理过期的回收站条目。 */
+    /** 回收站最多保留条数，超出时丢弃最早删除的。 */
+    public static final int TRASH_MAX = 100;
+    /** 清理过期的回收站条目，并把超出上限的最旧条目丢掉。 */
     public void purgeExpired() {
         long now = System.currentTimeMillis();
-        if (items.removeIf(c -> c.inTrash() && now - c.deletedAt >= TRASH_KEEP_MS)) save();
+        boolean changed = items.removeIf(c -> c.inTrash() && now - c.deletedAt >= TRASH_KEEP_MS);
+        List<Countdown> trash = new ArrayList<>();
+        for (Countdown c : items) if (c.inTrash()) trash.add(c);
+        if (trash.size() > TRASH_MAX) {
+            Collections.sort(trash, (a, b) -> Long.compare(b.deletedAt, a.deletedAt));
+            for (int i = TRASH_MAX; i < trash.size(); i++) {
+                if (items.remove(trash.get(i))) changed = true;
+            }
+        }
+        if (changed) save();
     }
 
     public void restore(String id) {
@@ -409,6 +446,7 @@ public class CountdownStore {
         if (c == null || !c.inTrash()) return;
         c.deletedAt = 0L;
         save();
+        CountdownAlarm.schedule(app, c);
     }
 
     public void deleteForever(String id) {

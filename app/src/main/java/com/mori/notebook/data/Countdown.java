@@ -9,6 +9,7 @@ package com.mori.notebook.data;
 
 import com.mori.notebook.util.CountdownPrefs;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.UUID;
@@ -67,6 +68,34 @@ public class Countdown {
     public int dayStartHour = -1;
     /** 该条专属蒙版强度（0~80），-1 表示沿用全局设置。 */
     public int cardMask = -1;
+    /** 是否提醒：-1 表示不提醒，>=0 表示提醒（数值为兼容旧版的单个提前天数）。 */
+    public int remindDays = -1;
+    /** 提前天数（可多选，0 表示当天）；倒数模式只用 0。 */
+    public int[] remindDaysList = new int[0];
+    /** 提醒时刻：时（0~23），按应用时区，默认 8 点。 */
+    public int remindHour = 8;
+    /** 提醒时刻：分（0~59）。 */
+    public int remindMinute = 0;
+    /** 生效的提前天数集合：未开启提醒返回空数组。 */
+    public int[] remindOffsets() {
+        if (remindDays < 0) return new int[0];
+        if (remindDaysList != null && remindDaysList.length > 0) {
+            int[] sorted = remindDaysList.clone();
+            java.util.Arrays.sort(sorted);
+            int n = 0;
+            for (int i = 0; i < sorted.length; i++) {
+                if (sorted[i] < 0) continue;
+                if (n > 0 && sorted[n - 1] == sorted[i]) continue;
+                sorted[n++] = sorted[i];
+            }
+            return n == sorted.length ? sorted : java.util.Arrays.copyOf(sorted, n);
+        }
+        return new int[]{Math.max(0, remindDays)};
+    }
+    /** 提醒是否开启。 */
+    public boolean remindOn() {
+        return remindDays >= 0;
+    }
     /** 生效的日切时间：优先本条设置。 */
     public int dayStartHourOf() {
         return dayStartHour < 0 ? CountdownTime.dayStartHour() : Math.min(6, dayStartHour);
@@ -131,6 +160,14 @@ public class Countdown {
             o.put("imported", imported);
             o.put("dayStartHour", dayStartHour);
             o.put("cardMask", cardMask);
+            o.put("remindDays", remindDays);
+            JSONArray ra = new JSONArray();
+            if (remindDaysList != null) {
+                for (int d : remindDaysList) ra.put(d);
+            }
+            o.put("remindDaysList", ra);
+            o.put("remindHour", remindHour);
+            o.put("remindMinute", remindMinute);
         } catch (Exception ignored) {
         }
         return o;
@@ -162,6 +199,15 @@ public class Countdown {
         c.imported = o.optBoolean("imported", false);
         c.dayStartHour = o.optInt("dayStartHour", -1);
         c.cardMask = o.optInt("cardMask", -1);
+        c.remindDays = o.optInt("remindDays", -1);
+        JSONArray rl = o.optJSONArray("remindDaysList");
+        if (rl != null && rl.length() > 0) {
+            int[] arr = new int[rl.length()];
+            for (int i = 0; i < rl.length(); i++) arr[i] = rl.optInt(i, 0);
+            c.remindDaysList = arr;
+        }
+        c.remindHour = o.optInt("remindHour", 8);
+        c.remindMinute = o.optInt("remindMinute", 0);
         if (c.id.isEmpty()) {
             c.id = UUID.randomUUID().toString();
         }

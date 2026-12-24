@@ -607,6 +607,79 @@ public class SettingsFragment extends Fragment {
         }
         tzBtn.setText("时区：" + timeZoneLabel());
         tzBtn.setOnClickListener(x -> showTimeZonePicker());
+        MaterialButton remindBtn = v.findViewById(R.id.btn_countdown_remind);
+        if (remindBtn != null) {
+            remindBtn.setOnClickListener(x -> showCountdownRemindManager());
+        }
+    }
+
+    /** 倒数日提醒管理：列出所有倒数日，勾选即开启提醒（默认当天 08:00）；累计模式随纪念日强制开启。 */
+    private void showCountdownRemindManager() {
+        CountdownStore cs = CountdownStore.get(requireContext());
+        cs.ensureLoaded();
+        final java.util.List<com.mori.notebook.data.Countdown> list = new java.util.ArrayList<>();
+        for (com.mori.notebook.data.Countdown c : cs.getAll()) {
+            if (c.inTrash()) continue;
+            list.add(c);
+        }
+        if (list.isEmpty()) {
+            Toast.makeText(requireContext(), "还没有倒数日", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] labels = new String[list.size()];
+        boolean[] checked = new boolean[list.size()];
+        for (int i = 0; i < list.size(); i++) {
+            com.mori.notebook.data.Countdown c = list.get(i);
+            boolean upMode = com.mori.notebook.data.Countdown.MODE_UP.equals(c.mode);
+            boolean forced = upMode
+                    && c.annivType != com.mori.notebook.data.Countdown.ANNIV_NONE;
+            checked[i] = forced || c.remindDays >= 0;
+            String t = c.title == null ? "" : c.title;
+            if (checked[i]) {
+                int[] offs = c.remindOffsets();
+                StringBuilder sb = new StringBuilder();
+                for (int k = 0; k < offs.length; k++) {
+                    if (k > 0) sb.append("、");
+                    sb.append(offs[k] == 0 ? "当天" : ("提前" + offs[k] + "天"));
+                }
+                t += "（" + (forced ? "随纪念日 " : "") + sb + " "
+                        + String.format(java.util.Locale.CHINA, "%02d:%02d",
+                        c.remindHour, c.remindMinute) + "）";
+            } else if (upMode) {
+                t += "（未开纪念日）";
+            }
+            labels[i] = t;
+        }
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle("倒数日提醒")
+                .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> {
+                    com.mori.notebook.data.Countdown c = list.get(which);
+                    boolean forced = com.mori.notebook.data.Countdown.MODE_UP.equals(c.mode)
+                            && c.annivType != com.mori.notebook.data.Countdown.ANNIV_NONE;
+                    if (forced) {
+                        if (!isChecked) {
+                            c.remindDays = 0;
+                            cs.put(c);
+                            Toast.makeText(requireContext(),
+                                    "累计模式跟随纪念日，提醒不能关闭", Toast.LENGTH_SHORT).show();
+                        }
+                        return;
+                    }
+                    if (isChecked) {
+                        if (c.remindDays < 0) c.remindDays = 0;
+                        if (c.remindDaysList == null || c.remindDaysList.length == 0) {
+                            c.remindDaysList = new int[]{0};
+                        }
+                        if (c.remindHour < 0 || c.remindHour > 23) c.remindHour = 8;
+                        if (c.remindMinute < 0 || c.remindMinute > 59) c.remindMinute = 0;
+                        cs.put(c);
+                    } else {
+                        c.remindDays = -1;
+                        cs.put(c);
+                    }
+                })
+                .setPositiveButton("完成", null)
+                .show();
     }
 
     /** 当前时区显示名。 */

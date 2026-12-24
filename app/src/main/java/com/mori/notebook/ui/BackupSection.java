@@ -83,17 +83,47 @@ final class BackupSection {
             host.tip("暂无快照，先点「立即备份」");
             return;
         }
-        final String[] items = new String[list.size()];
+        final String[] items = new String[list.size() + 1];
         for (int i = 0; i < list.size(); i++) {
             items[i] = list.get(i).title() + "　" + list.get(i).detail();
         }
+        items[list.size()] = "保留份数：" + BackupSnapshot.keepCount(host.ctx())
+                + " 份（点按修改）";
         new MaterialAlertDialogBuilder(host.ctx())
                 .setTitle("本地快照（点按可还原）")
-                .setItems(items, (d, w) -> confirmRestore(list.get(w)))
+                .setItems(items, (d, w) -> {
+                    if (w == list.size()) {
+                        pickKeep();
+                        return;
+                    }
+                    confirmRestore(list.get(w));
+                })
                 .setNeutralButton("立即备份", (d, w) -> backupNow())
                 .setNegativeButton("关闭", null)
                 .show();
     }
+    /** 选择保留几份快照（超出立刻清掉最旧的）。 */
+    private void pickKeep() {
+        final int[] opts = {3, 5, 7, 10, 14, 30};
+        String[] labels = new String[opts.length];
+        int cur = 0;
+        int now = BackupSnapshot.keepCount(host.ctx());
+        for (int i = 0; i < opts.length; i++) {
+            labels[i] = "保留 " + opts[i] + " 份";
+            if (opts[i] == now) cur = i;
+        }
+        new MaterialAlertDialogBuilder(host.ctx())
+                .setTitle("快照保留份数")
+                .setSingleChoiceItems(labels, cur, (d, which) -> {
+                    BackupSnapshot.setKeepCount(host.ctx(), opts[which]);
+                    d.dismiss();
+                    refresh();
+                    host.tip("已设为保留 " + opts[which] + " 份");
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private void confirmRestore(final BackupSnapshot.Entry e) {
         new MaterialAlertDialogBuilder(host.ctx())
                 .setTitle("还原到 " + e.title())

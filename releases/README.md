@@ -29,5 +29,5 @@ tools/release_all.sh 1.12 --dry-run # 只构建并打印计划，不提交不发
 
 - 版本号必须已存在于 `CHANGELOG.md`（`## <ver> (<序号>)` 章节），否则预检失败。
 - 同版本号目录已存在时预检失败，避免覆盖历史快照。
-- 本地归档路径：`/sdcard/Document-Mr.Song/Operit/笔记本-Notebook/v<ver>/`。
+- 本地归档路径：`/sdcard/Document-Mr.Song/.Operit/笔记本-Notebook/v<ver>/`。
 - 远端仓库：`Gardenia-Gentlemen/Mori-Notes`。

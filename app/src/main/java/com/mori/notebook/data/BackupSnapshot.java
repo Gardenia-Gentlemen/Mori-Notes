@@ -35,12 +35,27 @@ import java.util.zip.ZipOutputStream;
  */
 public final class BackupSnapshot {
 
-    /** 自动 + 手动快照一共保留的份数 */
+    /** 自动 + 手动快照一共保留的份数（默认值，实际取 keepCount） */
     public static final int KEEP = 7;
 
     private static final String META = "meta.json";
     private static final String PREF = "backup_prefs";
     private static final String K_LAST = "last_auto_at";
+    private static final String K_KEEP = "keep_count";
+    /** 用户设置的快照保留份数（3~30，默认 KEEP） */
+    public static int keepCount(Context c) {
+        int v = c.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt(K_KEEP, KEEP);
+        if (v < 3) v = 3;
+        if (v > 30) v = 30;
+        return v;
+    }
+    /** 设置快照保留份数并立即清掉多余的旧快照 */
+    public static void setKeepCount(Context c, int n) {
+        if (n < 3) n = 3;
+        if (n > 30) n = 30;
+        c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt(K_KEEP, n).apply();
+        prune(c);
+    }
     /** 两次自动快照的最小间隔：约一天一次 */
     private static final long AUTO_INTERVAL_MS = 20L * 60 * 60 * 1000L;
     /** 单个附件上限，避免一次快照把存储撑爆 */
@@ -292,10 +307,11 @@ public final class BackupSnapshot {
         }
     }
 
-    /** 只保留最近的 KEEP 份 */
-    private static void prune(Context c) {
+    /** 只保留最近的 keepCount 份 */
+    public static void prune(Context c) {
         List<Entry> all = list(c);
-        for (int i = KEEP; i < all.size(); i++) {
+        final int keep = keepCount(c);
+        for (int i = keep; i < all.size(); i++) {
             Entry e = all.get(i);
             if (e.file != null) {
                 //noinspection ResultOfMethodCallIgnored

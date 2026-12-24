@@ -4,6 +4,7 @@ import com.mori.notebook.data.BackupSnapshot;
 import com.mori.notebook.data.CountdownTime;
 import com.mori.notebook.util.CountdownPrefs;
 import com.mori.notebook.util.UiPrefs;
+import com.mori.notebook.widget.CountdownReceiver;
 import com.mori.notebook.widget.TodoReceiver;
 
 import android.app.Application;
@@ -25,6 +26,8 @@ public class NotebookApp extends Application {
         }
         // 待办提醒通知渠道（幂等）
         TodoReceiver.ensureChannel(this);
+        // 倒数日提醒通知渠道（幂等）
+        CountdownReceiver.ensureChannel(this);
         // v1.12 每日首次启动在后台留一份本地快照
         final android.content.Context ctx = this;
         new Thread(() -> {

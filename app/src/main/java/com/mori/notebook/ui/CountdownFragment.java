@@ -75,6 +75,7 @@ public class CountdownFragment extends Fragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         store = CountdownStore.get(requireContext());
+        store.addReloadListener(onStoreReloaded);
         recycler = view.findViewById(R.id.recycler_countdown);
         emptyView = view.findViewById(R.id.empty_countdown);
         fontPicker = registerForActivityResult(
@@ -597,6 +598,20 @@ public class CountdownFragment extends Fragment {
         if (selecting) {
             refreshTitle();
         }
+    }
+
+    /** 存储层重新加载完成（导入、还原、切目录）后刷新列表 */
+    private final Runnable onStoreReloaded = new Runnable() {
+        @Override
+        public void run() {
+            reload();
+        }
+    };
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        if (store != null) store.removeReloadListener(onStoreReloaded);
     }
 
     @Override

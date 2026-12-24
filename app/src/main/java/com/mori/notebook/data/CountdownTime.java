@@ -349,6 +349,69 @@ public final class CountdownTime {
         return null;
     }
 
+    /** 累计模式下纪念日的下一次命中日期（当天 0 点）；未启用或算不出返回 0。 */
+    public static long nextAnniversary(Countdown c, long fromMillis) {
+        if (c == null || c.date <= 0L || c.annivType == Countdown.ANNIV_NONE) {
+            return 0L;
+        }
+        long fromDay = dayNumber(fromMillis);
+        long startDay = dayNumber(c.date);
+        long d = fromDay - startDay;
+        if (d < 0) {
+            d = 0;
+        }
+        if (c.annivType == Countdown.ANNIV_CUSTOM_DAYS) {
+            int iv = c.customDays;
+            if (iv <= 0) {
+                return 0L;
+            }
+            long k = (d + iv - 1) / iv;
+            if (k < 1) {
+                k = 1;
+            }
+            return addDays(c.date, (int) (k * iv));
+        }
+        if (c.annivType != Countdown.ANNIV_CALENDAR) {
+            return 0L;
+        }
+        long best = 0L;
+        if (c.showYear) {
+            int k = 1;
+            long t = addYears(c.date, k);
+            while (dayNumber(t) < fromDay && k < 500) {
+                k++;
+                t = addYears(c.date, k);
+            }
+            if (dayNumber(t) >= fromDay) {
+                best = earlier(best, t);
+            }
+        }
+        if (c.showMonth) {
+            int k = 1;
+            long t = addMonths(c.date, k);
+            while (dayNumber(t) < fromDay && k < 1200) {
+                k++;
+                t = addMonths(c.date, k);
+            }
+            if (dayNumber(t) >= fromDay) {
+                best = earlier(best, t);
+            }
+        }
+        if (c.showWeek) {
+            long k = (d + 6) / 7;
+            if (k < 1) {
+                k = 1;
+            }
+            best = earlier(best, addDays(c.date, (int) (k * 7)));
+        }
+        return best;
+    }
+    private static long earlier(long a, long b) {
+        if (a <= 0L) {
+            return b;
+        }
+        return b < a ? b : a;
+    }
     /* ==================== 重复推进 ==================== */
 
     /** 目标日已过去时按重复规则推进到下一个未到期的日期。返回是否被修改。 */

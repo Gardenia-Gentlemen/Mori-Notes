@@ -12,6 +12,7 @@ import com.mori.notebook.data.Countdown;
 import com.mori.notebook.data.CountdownStore;
 import com.mori.notebook.data.CountdownTime;
 import com.mori.notebook.util.CardBg;
+import com.mori.notebook.util.CountdownAlarm;
 import com.mori.notebook.util.CountdownPrefs;
 import com.mori.notebook.util.LunarUtil;
 import android.graphics.Bitmap;
@@ -100,6 +101,19 @@ public class CountdownEditActivity extends BaseActivity {
     /** -1 表示跟随全局设置 */
     private int editDayStart = -1;
     private int editCardMask = -1;
+    /** 提醒：-1 表示未开启（累计模式无开关，恒为开启） */
+    private int editRemindDays = -1;
+    /** 提前天数（可多选，0 表示当天）；累计模式用，倒数模式固定 {0} */
+    private int[] editRemindDaysList = new int[0];
+    private int editRemindHour = 8;
+    private int editRemindMinute = 0;
+    private View cardAlarm;
+    private MaterialSwitch swRemind;
+    private View rowRemind;
+    private MaterialButton btnRemindDate;
+    private MaterialButton btnRemindDays;
+    private MaterialButton btnRemindTime;
+    private TextView tvRemindNext;
     private ActivityResultLauncher<android.content.Intent> bgPicker;
 
     @Override
@@ -159,11 +173,35 @@ public class CountdownEditActivity extends BaseActivity {
         tvMaskLabel = findViewById(R.id.tv_mask_label_edit);
         sliderMask = findViewById(R.id.slider_mask_edit);
         btnResetGlobal = findViewById(R.id.btn_reset_global_edit);
+        cardAlarm = findViewById(R.id.card_alarm);
+        swRemind = findViewById(R.id.sw_remind);
+        rowRemind = findViewById(R.id.row_remind);
+        btnRemindDate = findViewById(R.id.btn_remind_date);
+        btnRemindDays = findViewById(R.id.btn_remind_days);
+        btnRemindTime = findViewById(R.id.btn_remind_time);
+        tvRemindNext = findViewById(R.id.tv_remind_next);
         bgUri = item.bgUri == null ? "" : item.bgUri;
 
         pickedDate = item.date > 0 ? item.date : CountdownTime.today();
         editDayStart = item.dayStartHour < 0 ? -1 : item.dayStartHour;
         editCardMask = item.cardMask < 0 ? -1 : item.cardMask;
+        editRemindDaysList = item.remindDaysList == null
+                ? new int[0] : item.remindDaysList.clone();
+        editRemindDays = item.remindDays < 0 ? -1 : item.remindDays;
+        if (isNew) {
+            // 新建默认开启提醒，时刻用默认 08:00
+            editRemindDays = 0;
+            if (editRemindDaysList.length == 0) editRemindDaysList = new int[]{0};
+        }
+        editRemindHour = Math.max(0, Math.min(23, item.remindHour));
+        editRemindMinute = Math.max(0, Math.min(59, item.remindMinute));
+        swRemind.setOnCheckedChangeListener((b, v) -> {
+            editRemindDays = v ? Math.max(0, editRemindDays) : -1;
+            if (v && editRemindDaysList.length == 0) editRemindDaysList = new int[]{0};
+            bindRemind();
+        });
+        btnRemindDays.setOnClickListener(x -> pickRemindDays());
+        btnRemindTime.setOnClickListener(x -> pickRemindTime());
         bindDayStartMask();
         btnDayStart.setOnClickListener(x -> pickDayStart());
         sliderMask.addOnChangeListener((sl, value, fromUser) -> {
@@ -189,7 +227,9 @@ public class CountdownEditActivity extends BaseActivity {
         uiAnnivDays = item.annivType != Countdown.ANNIV_CALENDAR;
         uiRepeatUnit = item.repeatType == Countdown.REPEAT_NONE
                 ? Countdown.REPEAT_YEARLY : item.repeatType;
-        swAnniv.setChecked(isNew || item.annivType != Countdown.ANNIV_NONE);
+        // 纪念日默认开启：新建 / 倒数模式旧条目都默认开；原本就是累计模式且没开的保持关闭
+        swAnniv.setChecked(isNew || item.annivType != Countdown.ANNIV_NONE
+                || !Countdown.MODE_UP.equals(item.mode));
         swRepeat.setChecked(isNew || item.repeatType != Countdown.REPEAT_NONE);
         swShowYear.setChecked(item.showYear);
         swShowMonth.setChecked(item.showMonth);
@@ -351,6 +391,7 @@ public class CountdownEditActivity extends BaseActivity {
         UiAnim.setRow(this, tvDate, CountdownTime.formatDate(pickedDate), 0);
         UiAnim.setRow(this, tvLunar, lunar.isEmpty() ? "—" : lunar, 45);
         UiAnim.setRow(this, tvElapsed, tail, 90);
+        if (swRemind != null) bindRemind();
     }
     /** 自建农历选择器：年 / 月（含闰月）/ 日三级联动，确认后换算成公历时间戳。 */
     private void pickLunarDate() {
@@ -643,6 +684,7 @@ public class CountdownEditActivity extends BaseActivity {
         tilAnnivMessage.setVisibility(annivOn ? View.VISIBLE : View.GONE);
         syncIntervalSuffix();
         applySegStyles(animate);
+        bindRemind();
     }
 
     /** 把日切时间与蒙版强度的当前值刷到界面（-1 时从全局取缺省）。 */
@@ -670,6 +712,127 @@ public class CountdownEditActivity extends BaseActivity {
                 })
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    /** 把提醒状态刷到界面：倒数模式有开关、只认倒数日当天；累计模式只在纪念日开启时出现、无开关强制开启。 */
+    private void bindRemind() {
+        if (cardAlarm == null || swRemind == null) return;
+        boolean up = uiUp;
+        boolean annivOn = swAnniv.isChecked();
+        boolean show = !up || annivOn;
+        cardAlarm.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) return;
+        if (editRemindDaysList.length == 0) editRemindDaysList = new int[]{0};
+        if (up) {
+            editRemindDays = Math.max(0, editRemindDays);
+            swRemind.setVisibility(View.GONE);
+        } else {
+            swRemind.setVisibility(View.VISIBLE);
+            boolean on0 = editRemindDays >= 0;
+            if (swRemind.isChecked() != on0) swRemind.setChecked(on0);
+        }
+        boolean on = up || editRemindDays >= 0;
+        rowRemind.setVisibility(on ? View.VISIBLE : View.GONE);
+        btnRemindDate.setVisibility(up ? View.GONE : View.VISIBLE);
+        btnRemindDays.setVisibility(View.VISIBLE);
+        btnRemindDate.setText("提醒日期：" + CountdownTime.formatDate(pickedDate));
+        btnRemindDays.setText("提前：" + offsetsLabel());
+        btnRemindTime.setText(String.format(Locale.CHINA, "提醒时间：%02d:%02d",
+                editRemindHour, editRemindMinute));
+        if (!on) {
+            tvRemindNext.setText("未开启提醒");
+            return;
+        }
+        Countdown probe = new Countdown();
+        probe.date = pickedDate;
+        probe.mode = uiUp ? Countdown.MODE_UP : Countdown.MODE_DOWN;
+        probe.annivType = (uiUp && annivOn)
+                ? (uiAnnivDays ? Countdown.ANNIV_CUSTOM_DAYS : Countdown.ANNIV_CALENDAR)
+                : Countdown.ANNIV_NONE;
+        probe.customDays = parseInt(etCustomDays.getText().toString());
+        probe.showYear = swShowYear.isChecked();
+        probe.showMonth = swShowMonth.isChecked();
+        probe.showWeek = swShowWeek.isChecked();
+        probe.repeatType = (uiUp || !swRepeat.isChecked())
+                ? Countdown.REPEAT_NONE : uiRepeatUnit;
+        probe.repeatInterval = Math.max(1, parseInt(etRepeatInterval.getText().toString()));
+        probe.repeatAnchorDate = item == null ? 0 : item.repeatAnchorDate;
+        probe.remindDays = Math.max(0, editRemindDays);
+        probe.remindDaysList = normOffsets(editRemindDaysList);
+        probe.remindHour = editRemindHour;
+        probe.remindMinute = editRemindMinute;
+        long next = CountdownAlarm.nextTrigger(probe, System.currentTimeMillis());
+        if (next <= 0) {
+            tvRemindNext.setText(up
+                    ? "这套纪念日规则不会命中任何日期，先调整纪念日设置"
+                    : "目标日期已过且不重复，不会再提醒");
+        } else {
+            tvRemindNext.setText("下次提醒：" + CountdownTime.formatDateTime(next));
+        }
+    }
+    /** 提前天数文案：当天 / 提前3天 之类，多选用顿号连接。 */
+    private String offsetsLabel() {
+        int[] arr = normOffsets(editRemindDaysList);
+        if (arr.length == 0) return "当天";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < arr.length; i++) {
+            if (i > 0) sb.append("、");
+            sb.append(arr[i] == 0 ? "当天" : ("提前" + arr[i] + "天"));
+        }
+        return sb.toString();
+    }
+    /** 提前天数去重排序、丢掉负值。 */
+    private static int[] normOffsets(int[] src) {
+        if (src == null || src.length == 0) return new int[0];
+        int[] tmp = src.clone();
+        java.util.Arrays.sort(tmp);
+        int n = 0;
+        for (int v : tmp) {
+            if (v < 0) continue;
+            if (n > 0 && tmp[n - 1] == v) continue;
+            tmp[n++] = v;
+        }
+        int[] out = new int[n];
+        System.arraycopy(tmp, 0, out, 0, n);
+        return out;
+    }
+    /** 选择提前几天（可多选）。 */
+    private void pickRemindDays() {
+        final int[] days = {0, 1, 2, 3, 5, 7, 10, 14, 30};
+        String[] labels = new String[days.length];
+        int[] cur = normOffsets(editRemindDaysList);
+        boolean[] checked = new boolean[days.length];
+        for (int i = 0; i < days.length; i++) {
+            labels[i] = days[i] == 0 ? "当天" : ("提前 " + days[i] + " 天");
+            for (int v : cur) if (v == days[i]) checked[i] = true;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle("提前几天提醒（可多选）")
+                .setMultiChoiceItems(labels, checked,
+                        (d, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton("确定", (d, w) -> {
+                    int n = 0;
+                    int[] picked = new int[days.length];
+                    for (int i = 0; i < days.length; i++) if (checked[i]) picked[n++] = days[i];
+                    if (n == 0) {
+                        picked[0] = 0;
+                        n = 1;
+                    }
+                    int[] out = new int[n];
+                    System.arraycopy(picked, 0, out, 0, n);
+                    editRemindDaysList = normOffsets(out);
+                    bindRemind();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+    /** 选择提醒时刻。 */
+    private void pickRemindTime() {
+        new android.app.TimePickerDialog(this, (v, h, m) -> {
+            editRemindHour = h;
+            editRemindMinute = m;
+            bindRemind();
+        }, editRemindHour, editRemindMinute, true).show();
     }
 
     /** 保存；返回是否已写入。 */
@@ -715,6 +878,15 @@ public class CountdownEditActivity extends BaseActivity {
         item.bgUri = bgUri == null ? "" : bgUri;
         item.dayStartHour = editDayStart;
         item.cardMask = editCardMask;
+        if (uiUp) {
+            // 累计模式：只有纪念日开着才有提醒，且强制开启
+            item.remindDays = swAnniv.isChecked() ? 0 : -1;
+        } else {
+            item.remindDays = editRemindDays < 0 ? -1 : 0;
+        }
+        item.remindDaysList = normOffsets(editRemindDaysList);
+        item.remindHour = editRemindHour;
+        item.remindMinute = editRemindMinute;
         store.put(item);
         saved = true;
         setResult(RESULT_OK);
@@ -748,7 +920,11 @@ public class CountdownEditActivity extends BaseActivity {
         b.append(etRepeatInterval.getText()).append('\u0001');
         b.append(bgUri == null ? "" : bgUri).append('\u0001');
         b.append(editDayStart).append('\u0001');
-        b.append(editCardMask);
+        b.append(editCardMask).append('\u0001');
+        b.append(editRemindDays).append('\u0001');
+        b.append(java.util.Arrays.toString(editRemindDaysList)).append('\u0001');
+        b.append(editRemindHour).append('\u0001');
+        b.append(editRemindMinute);
         return b.toString();
     }
 
