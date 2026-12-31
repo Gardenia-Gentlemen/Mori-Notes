@@ -4,6 +4,7 @@ import com.mori.notebook.R;
 import com.mori.notebook.data.MoriImporter;
 import com.mori.notebook.data.Note;
 import com.mori.notebook.data.NoteStore;
+import com.mori.notebook.util.NoteTemplates;
 import com.mori.notebook.util.ShareUtils;
 import com.mori.notebook.util.UiPrefs;
 
@@ -99,10 +100,17 @@ public class HomeFragment extends Fragment {
         FloatingActionButton fab = view.findViewById(R.id.fab);
         fab.setOnClickListener(v -> new MaterialAlertDialogBuilder(requireContext())
                 .setTitle("新建笔记")
-                .setItems(new String[]{"普通笔记", "思维笔记"}, (d, which) -> {
+                .setItems(new String[]{"空白笔记", "日记", "周记", "会议记录",
+                        "读书笔记", "思维笔记"}, (d, which) -> {
                     Note n = new Note();
-                    n.type = which == 1 ? 1 : 0;
-                    n.content = which == 1 ? MindNode.miroTemplate() : "";
+                    n.type = which == 5 ? 1 : 0;
+                    if (which == 5) {
+                        n.content = MindNode.miroTemplate();
+                    } else {
+                        long now = System.currentTimeMillis();
+                        n.title = NoteTemplates.title(which, now);
+                        n.content = NoteTemplates.content(which, now);
+                    }
                     store.put(n);
                     open(n);
                 })

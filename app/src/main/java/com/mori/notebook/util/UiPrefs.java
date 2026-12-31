@@ -144,4 +144,27 @@ public class UiPrefs {
     public static void setOutlineEnabled(Context c, boolean v) {
         sp(c).edit().putBoolean(K_OUTLINE, v).apply();
     }
+    private static final String K_LIST_AUTO = "list_auto_enter";
+    /** 列表回车自动续写开关，默认关 */
+    public static boolean isListAutoEnabled(Context c) {
+        return sp(c).getBoolean(K_LIST_AUTO, false);
+    }
+    public static void setListAutoEnabled(Context c, boolean v) {
+        sp(c).edit().putBoolean(K_LIST_AUTO, v).apply();
+    }
+    private static final String K_LIST_AUTO_UL = "list_auto_bullet";
+    /** 无序列表（- / - [ ]）回车自动续写开关，默认关 */
+    public static boolean isListBulletAutoEnabled(Context c) {
+        return sp(c).getBoolean(K_LIST_AUTO_UL, false);
+    }
+    public static void setListBulletAuto(Context c, boolean v) {
+        sp(c).edit().putBoolean(K_LIST_AUTO_UL, v).apply();
+    }
+    /** 设置页总开关：有序与无序一起开 / 关 */
+    public static void setListAutoAll(Context c, boolean v) {
+        sp(c).edit().putBoolean(K_LIST_AUTO, v).putBoolean(K_LIST_AUTO_UL, v).apply();
+    }
+    public static boolean isListAutoAny(Context c) {
+        return isListAutoEnabled(c) || isListBulletAutoEnabled(c);
+    }
 }

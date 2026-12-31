@@ -78,6 +78,11 @@ public class BaseActivity extends AppCompatActivity {
         return true;
     }
 
+    /** 需要跟随输入法上移的页面覆盖为 true。 */
+    protected boolean useImeInsets() {
+        return false;
+    }
+
     private void applyDefaultInsets() {
         if (!useDefaultInsets()) return;
         final android.view.View root = findViewById(R.id.root);
@@ -89,7 +94,12 @@ public class BaseActivity extends AppCompatActivity {
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
             androidx.core.graphics.Insets bars = insets.getInsets(
                     androidx.core.view.WindowInsetsCompat.Type.systemBars());
-            v.setPadding(l + bars.left, t + bars.top, r + bars.right, b + bars.bottom);
+            int bottom = bars.bottom;
+            if (useImeInsets()) {
+                bottom = Math.max(bottom, insets.getInsets(
+                        androidx.core.view.WindowInsetsCompat.Type.ime()).bottom);
+            }
+            v.setPadding(l + bars.left, t + bars.top, r + bars.right, b + bottom);
             return insets;
         });
         androidx.core.view.ViewCompat.requestApplyInsets(root);

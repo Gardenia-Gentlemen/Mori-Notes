@@ -17,8 +17,8 @@ android {
         applicationId "com.mori.notebook"
         minSdk 24
         targetSdk 37
-        versionCode 34
-        versionName "1.13"
+        versionCode 35
+        versionName "1.14"
     }
 
     signingConfigs {

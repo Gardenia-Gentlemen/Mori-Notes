@@ -3,6 +3,8 @@ package com.mori.notebook.ui;
 import com.mori.notebook.R;
 import com.mori.notebook.data.CountdownTime;
 import com.mori.notebook.data.MoriImporter;
+import com.mori.notebook.data.Note;
+import com.mori.notebook.data.NoteStore;
 import com.mori.notebook.util.CountdownPrefs;
 import com.mori.notebook.util.UiPrefs;
 import android.content.Intent;
@@ -82,6 +84,7 @@ public class MainActivity extends BaseActivity {
         nav.setSelectedItemId(navIdOf(startPage));
         updateToolbar(startPage);
         deliverOpenIntent(getIntent());
+        deliverShareIntent(getIntent());
         requestNotificationPermission();
     }
 
@@ -162,6 +165,37 @@ public class MainActivity extends BaseActivity {
         }
     }
 
+    /** 接收系统分享的纯文本，直接新建一篇笔记（v1.14） */
+    private boolean deliverShareIntent(Intent intent) {
+        if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())) return false;
+        if (MoriImporter.isOpenFileIntent(intent)) return false;   // 带 Uri 的仍走 .mori 导入
+        String type = intent.getType();
+        if (type != null && !type.startsWith("text/")) return false;
+        String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+        String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+        boolean noText = text == null || text.trim().isEmpty();
+        boolean noSubject = subject == null || subject.trim().isEmpty();
+        if (noText && noSubject) return false;
+        if (text == null) text = "";
+        intent.removeExtra(Intent.EXTRA_TEXT);
+        intent.removeExtra(Intent.EXTRA_SUBJECT);
+        intent.setAction(null);
+        try {
+            Note n = new Note();
+            n.title = com.mori.notebook.util.NoteTemplates.sharedTitle(subject, text);
+            n.content = text;
+            n.type = 0;
+            NoteStore.get(this).put(n);
+            Intent it = new Intent(this, NoteEditActivity.class);
+            it.putExtra("note_id", n.id);
+            startActivity(it);
+            return true;
+        } catch (Throwable t) {
+            com.mori.notebook.util.Tips.show(this, "无法保存分享的内容",
+                    android.widget.Toast.LENGTH_SHORT);
+            return false;
+        }
+    }
     /** 供主页取走尚未处理的外部文件 Uri */
     public Uri consumePendingUri() {
         Uri u = pendingUri;
@@ -176,6 +210,7 @@ public class MainActivity extends BaseActivity {
             pager.setCurrentItem(PAGE_HOME, false);
         }
         deliverOpenIntent(intent);
+        deliverShareIntent(intent);
     }
     private void registerBackCallback() {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {

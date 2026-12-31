@@ -61,18 +61,29 @@
                 <data android:scheme="file" android:mimeType="text/*" />
                 <data android:pathPattern=".*\\.mori" />
             </intent-filter>
-            <!-- 分享文件到本软件 -->
-            <intent-filter>
+            <!-- 分享文件到本软件 / 分享文本存为笔记（v1.14） -->
+            <intent-filter android:label="分享到 Mori Notes">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter android:label="分享到 Mori Notes">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+                <data android:mimeType="text/html" />
+                <data android:mimeType="text/uri-list" />
             </intent-filter>
         </activity>
 
         <activity
             android:name="com.mori.notebook.ui.NoteEditActivity"
-            android:parentActivityName=".MainActivity" />
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name="com.mori.notebook.ui.PreviewActivity"
+            android:parentActivityName=".MainActivity" />
         <activity
             android:name="com.mori.notebook.ui.MindActivity"
             android:parentActivityName=".MainActivity" />

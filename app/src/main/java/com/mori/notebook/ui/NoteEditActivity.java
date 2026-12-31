@@ -7,6 +7,8 @@ import com.mori.notebook.data.NoteMeta;
 import com.mori.notebook.data.NoteStore;
 import com.mori.notebook.util.ExportUtils;
 import com.mori.notebook.util.MarkdownRenderer;
+import com.mori.notebook.util.NoteTemplates;
+import com.mori.notebook.util.PdfExport;
 import com.mori.notebook.util.ShareUtils;
 import com.mori.notebook.util.UiPrefs;
 import com.mori.notebook.util.UndoStack;
@@ -40,11 +42,7 @@ public class NoteEditActivity extends BaseActivity {
     private NoteStore store;
     private android.widget.EditText et;
     private android.widget.EditText etTitle;
-    private android.widget.ScrollView previewScroll;
-    private android.widget.TextView previewText;
     private TextView tvCount;
-    private boolean previewMode;
-    private MenuItem toggleItem;
     private ActivityResultLauncher<Intent> exportLauncher;
     private ActivityResultLauncher<String> imagePicker;
     private String pendingText;
@@ -56,6 +54,21 @@ public class NoteEditActivity extends BaseActivity {
     private boolean suppress;
     /** 放弃修改退出：onPause 不再自动保存 */
     private boolean discarding;
+    /** v1.14：底部编辑工具栏 */
+    private View editBar;
+    private android.widget.ImageButton btnOl;
+    private boolean listAutoOn;
+    private android.widget.ImageButton btnList;
+    private boolean listBulletOn;
+    /** 列表回车自动续写（编号 / 勾选框 / 项目符号） */
+    private boolean autoList;
+    private int autoListAt = -1;
+    private String autoListText = "";
+
+    @Override
+    protected boolean useImeInsets() {
+        return true;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,14 +92,14 @@ public class NoteEditActivity extends BaseActivity {
                 });
 
         et = findViewById(R.id.et_content);
-        previewScroll = findViewById(R.id.scroll_preview);
-        previewText = findViewById(R.id.tv_preview);
-        previewText.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         tvCount = findViewById(R.id.tv_count);
         et.setText(note.content == null ? "" : note.content);
         etTitle = findViewById(R.id.et_title);
         etTitle.setText(note.title == null ? "" : note.title);
         attachUndo();
+        attachListAuto();
+        MarkdownRenderer.styleInto(et.getText());
+        bindEditBar();
         updateCount();
         restoreDraftIfAny();
         locateHighlight();
@@ -100,7 +113,6 @@ public class NoteEditActivity extends BaseActivity {
 
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.inflateMenu(R.menu.menu_edit);
-        toggleItem = toolbar.getMenu().findItem(R.id.action_toggle);
         toolbar.setNavigationOnClickListener(v -> confirmExit());
         toolbar.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == R.id.action_undo) {
@@ -111,16 +123,16 @@ public class NoteEditActivity extends BaseActivity {
                 doRedo();
                 return true;
             }
-            if (item.getItemId() == R.id.action_toggle) {
-                setPreviewMode(!previewMode);
-                return true;
-            }
             if (item.getItemId() == R.id.action_share) {
                 showShareDialog();
                 return true;
             }
             if (item.getItemId() == R.id.action_export) {
                 showExportDialog();
+                return true;
+            }
+            if (item.getItemId() == R.id.action_preview) {
+                openPreviewPage();
                 return true;
             }
             if (item.getItemId() == R.id.action_outline) {
@@ -165,7 +177,6 @@ public class NoteEditActivity extends BaseActivity {
         if (idx < 0) return;
         final int start = idx;
         final int end = Math.min(body.length(), idx + key.length());
-        if (previewMode) setPreviewMode(false);
         et.post(() -> {
             try {
                 et.requestFocus();
@@ -265,6 +276,19 @@ public class NoteEditActivity extends BaseActivity {
     }
 
     /** 大纲：解析 Markdown 标题行，点击跳转 */
+    /** v1.14：顶栏预览，打开整页只读预览界面 */
+    private void openPreviewPage() {
+        String md = et.getText().toString();
+        if (md.trim().isEmpty()) {
+            com.mori.notebook.util.Tips.show(this, "还没有可预览的内容", Toast.LENGTH_SHORT);
+            return;
+        }
+        String title = etTitle.getText().toString().trim();
+        Intent i = new Intent(this, PreviewActivity.class);
+        i.putExtra(PreviewActivity.EXTRA_TITLE, title);
+        i.putExtra(PreviewActivity.EXTRA_CONTENT, md);
+        startActivity(i);
+    }
     private void showOutline() {
         if (!UiPrefs.isOutlineEnabled(this)) {
             com.mori.notebook.util.Tips.show(this, "大纲已在设置中关闭", Toast.LENGTH_SHORT);
@@ -308,7 +332,6 @@ public class NoteEditActivity extends BaseActivity {
             tv.setPadding(pad / 2, pad / 2, pad / 2, pad / 2);
             tv.setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodyLarge);
             tv.setOnClickListener(v -> {
-                setPreviewMode(false);
                 et.requestFocus();
                 int at = Math.min(off, et.getText().length());
                 et.setSelection(at);
@@ -353,10 +376,12 @@ public class NoteEditActivity extends BaseActivity {
     private void showExportDialog() {
         new MaterialAlertDialogBuilder(this)
                 .setTitle("导出笔记")
-                .setItems(new String[]{"导出为 TXT（保留 Markdown 标记）", "导出为 TXT（纯文本）", "导出为图片（PNG）"}, (d, which) -> {
+                .setItems(new String[]{"导出为 TXT（保留 Markdown 标记）", "导出为 TXT（纯文本）",
+                        "导出为图片（PNG）", "导出为 PDF（系统打印）"}, (d, which) -> {
                     if (which == 0) exportTxt(true);
                     else if (which == 1) exportTxt(false);
-                    else exportImage();
+                    else if (which == 2) exportImage();
+                    else exportPdf();
                 })
                 .show();
     }
@@ -421,26 +446,79 @@ public class NoteEditActivity extends BaseActivity {
         return t;
     }
 
-    private void setPreviewMode(boolean preview) {
-        previewMode = preview;
-        if (preview) {
-            previewText.setText(MarkdownRenderer.render(et.getText().toString()));
-            previewScroll.setVisibility(View.VISIBLE);
-            et.setVisibility(View.GONE);
-            previewScroll.scrollTo(0, 0);
-            if (toggleItem != null) toggleItem.setTitle(R.string.edit);
-        } else {
-            previewScroll.setVisibility(View.GONE);
-            et.setVisibility(View.VISIBLE);
-            if (toggleItem != null) toggleItem.setTitle(R.string.preview);
-        }
-    }
-
     /** 正文与标题的快照（用于撤销 / 重做） */
     private String snapshot() {
         return et.getText().toString() + SNAP_SEP + etTitle.getText().toString();
     }
 
+    /** 列表续写：回车后自动补上同类型的下一个序号 / 勾选框 / 项目符号 */
+    private void attachListAuto() {
+        et.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                autoListAt = -1;
+            }
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                autoListAt = -1;
+                if (suppress || autoList) return;
+                if (before != 0 || count != 1) return;
+                if (start <= 0 || s.charAt(start) != '\n') return;
+                int lineStart = 0;
+                for (int i = start - 1; i >= 0; i--) {
+                    if (s.charAt(i) == '\n') {
+                        lineStart = i + 1;
+                        break;
+                    }
+                }
+                String line = s.subSequence(lineStart, start).toString();
+                String next = nextListPrefix(line);
+                if (next == null) return;
+                boolean ordered = isOrderedListLine(line);
+                boolean on = ordered
+                        ? com.mori.notebook.util.UiPrefs.isListAutoEnabled(NoteEditActivity.this)
+                        : com.mori.notebook.util.UiPrefs.isListBulletAutoEnabled(NoteEditActivity.this);
+                if (!on) return;
+                autoListText = next;
+                autoListAt = start + 1;
+            }
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                if (autoListAt < 0) return;
+                int at = autoListAt;
+                autoListAt = -1;
+                if (at > s.length()) return;
+                String ins = autoListText;
+                autoList = true;
+                try {
+                    s.insert(at, ins);
+                    et.setSelection(Math.min(s.length(), at + ins.length()));
+                } catch (Exception ignored) {
+                } finally {
+                    autoList = false;
+                }
+            }
+        });
+    }
+    /** 根据当前行算出下一行要补的前缀；不是列表行返回 null */
+    private static String nextListPrefix(String line) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^([ \t]*)(\\d+)([.)])(?:[ \t]|$)").matcher(line);
+        if (m.find()) {
+            try {
+                return m.group(1) + (Integer.parseInt(m.group(2)) + 1) + m.group(3) + " ";
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        m = java.util.regex.Pattern
+                .compile("^([ \t]*)([-*+])\\s+\\[[ xX]\\](?:\\s|$)").matcher(line);
+        if (m.find()) return m.group(1) + m.group(2) + " [ ] ";
+        m = java.util.regex.Pattern
+                .compile("^([ \t]*)([-*+])(?:\\s|$)").matcher(line);
+        if (m.find()) return m.group(1) + m.group(2) + " ";
+        return null;
+    }
     private void attachUndo() {
         android.text.TextWatcher w = new android.text.TextWatcher() {
             @Override
@@ -455,6 +533,7 @@ public class NoteEditActivity extends BaseActivity {
 
             @Override
             public void afterTextChanged(android.text.Editable s) {
+                if (et != null && s == et.getText()) MarkdownRenderer.styleInto(s);
                 updateCount();
             }
         };
@@ -589,6 +668,271 @@ public class NoteEditActivity extends BaseActivity {
                 return i + 1;
         }
         return -1;
+    }
+
+    /** v1.14：导出 PDF（走系统打印框架，界面里选「保存为 PDF」） */
+    private void exportPdf() {
+        boolean ok = PdfExport.print(this, defaultName(), et.getText().toString());
+        if (!ok) {
+            com.mori.notebook.util.Tips.show(this, "无法打开系统打印界面", Toast.LENGTH_SHORT);
+        }
+    }
+
+    /** v1.14：底部编辑工具栏（格式 / 列表 / 引用 / 链接 / 图片 / 时间日期） */
+    private void bindEditBar() {
+        editBar = findViewById(R.id.edit_bar);
+        btnOl = findViewById(R.id.btn_fmt_ol);
+        btnList = findViewById(R.id.btn_fmt_list);
+        // 每次打开笔记编辑都从关闭开始，本次编辑内可点按钮临时打开
+        listAutoOn = false;
+        listBulletOn = false;
+        UiPrefs.setListAutoEnabled(this, false);
+        UiPrefs.setListBulletAuto(this, false);
+        applyListAutoUi();
+        View.OnClickListener h = v -> {
+            int id = v.getId();
+            if (id == R.id.btn_fmt_bold) {
+                wrapSelection("**", "**");
+            } else if (id == R.id.btn_fmt_italic) {
+                wrapSelection("*", "*");
+            } else if (id == R.id.btn_fmt_strike) {
+                wrapSelection("~~", "~~");
+            } else if (id == R.id.btn_fmt_code) {
+                wrapSelection("`", "`");
+            } else if (id == R.id.btn_fmt_codeblock) {
+                insertText("\n```\n\n```\n");
+            } else if (id == R.id.btn_fmt_heading) {
+                toggleHeading();
+            } else if (id == R.id.btn_fmt_list) {
+                toggleBulletAuto();
+            } else if (id == R.id.btn_fmt_ol) {
+                toggleListAuto();
+            } else if (id == R.id.btn_fmt_quote) {
+                toggleLinePrefix("> ");
+            } else if (id == R.id.btn_fmt_hr) {
+                insertText("\n---\n");
+            } else if (id == R.id.btn_fmt_link) {
+                insertLink();
+            } else if (id == R.id.btn_fmt_image) {
+                pickImage();
+            } else if (id == R.id.btn_fmt_time) {
+                insertText(nowStamp());
+            } else if (id == R.id.btn_fmt_date) {
+                insertText(nowDate());
+            }
+        };
+        int[] ids = {R.id.btn_fmt_bold, R.id.btn_fmt_italic, R.id.btn_fmt_strike,
+                R.id.btn_fmt_code, R.id.btn_fmt_codeblock, R.id.btn_fmt_heading,
+                R.id.btn_fmt_list, R.id.btn_fmt_ol, R.id.btn_fmt_quote,
+                R.id.btn_fmt_hr, R.id.btn_fmt_link,
+                R.id.btn_fmt_image, R.id.btn_fmt_time, R.id.btn_fmt_date};
+        for (int id : ids) {
+            View b = findViewById(id);
+            if (b != null) b.setOnClickListener(h);
+        }
+    }
+
+    /** 第八个按钮（有序列表）：开关「回车自动加列表前缀」 */
+    private void toggleListAuto() {
+        listAutoOn = !listAutoOn;
+        UiPrefs.setListAutoEnabled(this, listAutoOn);
+        if (listAutoOn) {
+            String body = et.getText().toString();
+            int s = Math.max(0, Math.min(et.getSelectionStart(), body.length()));
+            int lineStart = body.lastIndexOf('\n', s - 1) + 1;
+            int lineEnd = body.indexOf('\n', s);
+            if (lineEnd < 0) lineEnd = body.length();
+            String line = body.substring(lineStart, lineEnd);
+            if (nextListPrefix(line) == null && !line.trim().startsWith("- ")) {
+                toggleLinePrefix("1. ");
+            }
+        }
+        applyListAutoUi();
+        com.mori.notebook.util.Tips.show(this,
+                listAutoOn ? "回车续写列表：开" : "回车续写列表：关", Toast.LENGTH_SHORT);
+    }
+    /** 第七个按钮（无序列表）：开关「- / - [ ] 回车续写」 */
+    private void toggleBulletAuto() {
+        listBulletOn = !listBulletOn;
+        UiPrefs.setListBulletAuto(this, listBulletOn);
+        if (listBulletOn) {
+            String body = et.getText().toString();
+            int s = Math.max(0, Math.min(et.getSelectionStart(), body.length()));
+            int lineStart = body.lastIndexOf('\n', s - 1) + 1;
+            int lineEnd = body.indexOf('\n', s);
+            if (lineEnd < 0) lineEnd = body.length();
+            String line = body.substring(lineStart, lineEnd);
+            if (nextListPrefix(line) == null) toggleLinePrefix("- ");
+        }
+        applyListAutoUi();
+        com.mori.notebook.util.Tips.show(this,
+                listBulletOn ? "回车续写无序列表：开" : "回车续写无序列表：关", Toast.LENGTH_SHORT);
+    }
+    private static boolean isOrderedListLine(String line) {
+        return java.util.regex.Pattern.compile("^([ \t]*)(\\d+)([.)])(?:[ \t]|$)")
+                .matcher(line).find();
+    }
+    private void applyListAutoUi() {
+        int onColor = androidx.core.content.ContextCompat.getColor(this, R.color.md_primary);
+        int offColor = androidx.core.content.ContextCompat.getColor(this, R.color.md_on_surface);
+        if (btnOl != null) {
+            btnOl.setImageResource(listAutoOn ? R.drawable.ic_fmt_ol_on : R.drawable.ic_fmt_ol);
+            btnOl.setImageTintList(android.content.res.ColorStateList.valueOf(
+                    listAutoOn ? onColor : offColor));
+            btnOl.setContentDescription(listAutoOn
+                    ? "有序列表，回车自动续写已开启" : "有序列表，回车自动续写已关闭");
+        }
+        if (btnList != null) {
+            btnList.setImageResource(listBulletOn ? R.drawable.ic_fmt_list_on : R.drawable.ic_fmt_list);
+            btnList.setImageTintList(android.content.res.ColorStateList.valueOf(
+                    listBulletOn ? onColor : offColor));
+            btnList.setContentDescription(listBulletOn
+                    ? "无序列表，回车自动续写已开启" : "无序列表，回车自动续写已关闭");
+        }
+    }
+    private static String nowStamp() {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.CHINA)
+                .format(new java.util.Date());
+    }
+    private static String nowDate() {
+        return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA)
+                .format(new java.util.Date());
+    }
+    /** 选图插入（底部工具栏的图片按钮） */
+    private void pickImage() {
+        try {
+            imagePicker.launch("image/*");
+        } catch (Exception e) {
+            com.mori.notebook.util.Tips.show(this, "无法打开图片选择器", Toast.LENGTH_SHORT);
+        }
+    }
+    /** 把选区包成 [文本](url)；没有选区则插入空链接并把光标放到网址处 */
+    private void insertLink() {
+        android.text.Editable ed = et.getText();
+        int s = Math.min(Math.max(0, et.getSelectionStart()), ed.length());
+        int e = Math.min(Math.max(0, et.getSelectionEnd()), ed.length());
+        if (s > e) {
+            int t = s;
+            s = e;
+            e = t;
+        }
+        String sel = ed.subSequence(s, e).toString();
+        String link = "[" + sel + "](https://)";
+        ed.replace(s, e, link);
+        int at = s + 1 + sel.length() + 2;
+        et.setSelection(Math.min(ed.length(), at + 8), Math.min(ed.length(), at + 8));
+        et.requestFocus();
+        updateCount();
+    }
+    /** 用 left / right 包住选区；无选区则插入空标记并把光标放到中间 */
+    private void wrapSelection(String left, String right) {
+        android.text.Editable ed = et.getText();
+        int s = Math.max(0, et.getSelectionStart());
+        int e = Math.max(0, et.getSelectionEnd());
+        if (s > e) {
+            int t = s;
+            s = e;
+            e = t;
+        }
+        s = Math.min(s, ed.length());
+        e = Math.min(e, ed.length());
+        if (s == e) {
+            ed.insert(s, left + right);
+            et.setSelection(s + left.length());
+        } else {
+            String sel = ed.subSequence(s, e).toString();
+            ed.replace(s, e, left + sel + right);
+            et.setSelection(s + left.length() + sel.length());
+        }
+        et.requestFocus();
+        updateCount();
+    }
+
+    /** 替换选区为固定文本 */
+    private void insertText(String text) {
+        android.text.Editable ed = et.getText();
+        int s = Math.max(0, et.getSelectionStart());
+        int e = Math.max(0, et.getSelectionEnd());
+        if (s > e) {
+            int t = s;
+            s = e;
+            e = t;
+        }
+        s = Math.min(s, ed.length());
+        e = Math.min(e, ed.length());
+        ed.replace(s, e, text);
+        et.setSelection(Math.min(ed.length(), s + text.length()));
+        et.requestFocus();
+        updateCount();
+        scrollToOffset(s);
+    }
+
+    /** 行首加 / 去前缀（列表、待办框、引用） */
+    private void toggleLinePrefix(String prefix) {
+        android.text.Editable ed = et.getText();
+        String body = ed.toString();
+        int s = Math.max(0, Math.min(et.getSelectionStart(), body.length()));
+        int lineStart = body.lastIndexOf('\n', s - 1) + 1;
+        int lineEnd = body.indexOf('\n', s);
+        if (lineEnd < 0) lineEnd = body.length();
+        String line = body.substring(lineStart, lineEnd);
+        if (line.startsWith(prefix)) {
+            ed.delete(lineStart, lineStart + prefix.length());
+            et.setSelection(Math.max(lineStart, s - prefix.length()));
+        } else {
+            ed.insert(lineStart, prefix);
+            et.setSelection(s + prefix.length());
+        }
+        et.requestFocus();
+        updateCount();
+    }
+
+    /** 标题标记：已有 # 则去掉，否则加 ## */
+    private void toggleHeading() {
+        android.text.Editable ed = et.getText();
+        String body = ed.toString();
+        int s = Math.max(0, Math.min(et.getSelectionStart(), body.length()));
+        int lineStart = body.lastIndexOf('\n', s - 1) + 1;
+        int lineEnd = body.indexOf('\n', s);
+        if (lineEnd < 0) lineEnd = body.length();
+        String line = body.substring(lineStart, lineEnd);
+        int lvl = 0;
+        while (lvl < line.length() && line.charAt(lvl) == '#') lvl++;
+        boolean isHeading = lvl >= 1 && lvl <= 6
+                && (lvl == line.length() || line.charAt(lvl) == ' ');
+        int cut = 0;
+        if (isHeading) {
+            cut = lvl;
+            while (cut < line.length() && line.charAt(cut) == ' ') cut++;
+        }
+        int next = isHeading ? (lvl >= 4 ? 0 : lvl + 1) : 2;
+        if (isHeading) ed.delete(lineStart, lineStart + cut);
+        if (next == 0) {
+            et.setSelection(Math.max(lineStart, s - cut));
+        } else {
+            StringBuilder h = new StringBuilder();
+            for (int i = 0; i < next; i++) h.append('#');
+            h.append(' ');
+            ed.insert(lineStart, h.toString());
+            et.setSelection(s - cut + h.length());
+        }
+        et.requestFocus();
+        updateCount();
+    }
+
+    private void scrollToOffset(final int offset) {
+        if (et == null) return;
+        et.post(() -> {
+            try {
+                android.text.Layout layout = et.getLayout();
+                if (layout == null) return;
+                int line = layout.getLineForOffset(Math.min(offset, et.getText().length()));
+                int y = layout.getLineTop(line);
+                int h = et.getHeight();
+                if (h > 0) et.scrollTo(0, Math.max(0, y - h / 3));
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     @Override

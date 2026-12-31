@@ -2,17 +2,20 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
     <item
-        android:id="@+id/action_toggle"
-        android:title="@string/preview"
+        android:id="@+id/action_undo"
+        android:icon="@drawable/ic_undo"
+        android:title="撤销"
         app:showAsAction="always" />
     <item
-        android:id="@+id/action_undo"
-        android:title="撤销"
-        app:showAsAction="never" />
-    <item
         android:id="@+id/action_redo"
+        android:icon="@drawable/ic_redo"
         android:title="重做"
-        app:showAsAction="never" />
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/action_preview"
+        android:icon="@drawable/ic_preview"
+        android:title="预览"
+        app:showAsAction="always" />
     <item
         android:id="@+id/action_outline"
         android:title="大纲"

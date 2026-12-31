@@ -160,6 +160,12 @@ public class SettingsFragment extends Fragment {
         swBold.setChecked(UiPrefs.isHomeTitleBold(requireContext()));
         swBold.setOnCheckedChangeListener((b, checked) ->
                 UiPrefs.setHomeTitleBold(requireContext(), checked));
+        MaterialSwitch swListAuto = v.findViewById(R.id.sw_list_auto);
+        if (swListAuto != null) {
+            swListAuto.setChecked(UiPrefs.isListAutoAny(requireContext()));
+            swListAuto.setOnCheckedChangeListener((b, checked) ->
+                    UiPrefs.setListAutoAll(requireContext(), checked));
+        }
 
         final TextView tvValue = v.findViewById(R.id.tv_scale_value);
         Slider slider = v.findViewById(R.id.slider_scale);

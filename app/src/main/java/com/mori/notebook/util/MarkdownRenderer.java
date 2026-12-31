@@ -45,7 +45,8 @@ public class MarkdownRenderer {
         boolean inCode = false;
         StringBuilder code = new StringBuilder();
 
-        for (String line : lines) {
+        for (int li = 0; li < lines.length; li++) {
+            String line = lines[li];
             String t = line.trim();
             if (t.startsWith("```")) {
                 if (inCode) {
@@ -68,6 +69,21 @@ public class MarkdownRenderer {
             Matcher im = IMG.matcher(t);
             if (im.matches() && appendImage(out, im.group(2))) {
                 out.append('\n');
+                continue;
+            }
+            if (isTableStart(lines, li)) {
+                int end = li;
+                while (end + 1 < lines.length && lines[end + 1].trim().startsWith("|")) end++;
+                int s0 = out.length();
+                out.append(tableRow(lines[li])).append('\n');
+                int e0 = out.length() - 1;
+                out.setSpan(new StyleSpan(Typeface.BOLD), s0, e0, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new ForegroundColorSpan(LINK), s0, e0, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                for (int k = li + 2; k <= end; k++) {
+                    out.append(tableRow(lines[k])).append('\n');
+                }
+                out.append('\n');
+                li = end;
                 continue;
             }
             if (HR.matcher(t).matches()) {
@@ -121,6 +137,38 @@ public class MarkdownRenderer {
         }
         if (inCode && code.length() > 0) appendCode(out, code.toString());
         return out;
+    }
+
+    /** 表格起始：本行以 | 开头且下一行是分隔行 */
+    private static boolean isTableStart(String[] lines, int i) {
+        if (lines == null || i < 0 || i + 1 >= lines.length) return false;
+        String cur = lines[i].trim();
+        if (!cur.startsWith("|") || cur.length() < 2) return false;
+        return isTableSep(lines[i + 1].trim());
+    }
+
+    /** 表格分隔行：只含 | - : 空格，且至少有 '-' */
+    private static boolean isTableSep(String s) {
+        if (s == null || s.isEmpty() || s.indexOf('-') < 0) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c != '|' && c != '-' && c != ':' && c != ' ') return false;
+        }
+        return true;
+    }
+
+    /** 一行 | a | b | 转成 a │ b */
+    private static String tableRow(String line) {
+        String t = line.trim();
+        if (t.startsWith("|")) t = t.substring(1);
+        if (t.endsWith("|")) t = t.substring(0, t.length() - 1);
+        String[] cells = t.split("\\|", -1);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < cells.length; i++) {
+            if (i > 0) sb.append(" │ ");
+            sb.append(cells[i].trim());
+        }
+        return sb.toString();
     }
 
     private static float sizeFor(int level) {
@@ -373,7 +421,10 @@ public class MarkdownRenderer {
             }
             String l = t;
             Matcher m;
-            if ((m = HEADING.matcher(l)).matches()) {
+            if (l.startsWith("|") && l.length() > 1) {
+                if (isTableSep(l)) continue;
+                l = l.replaceAll("^\\|", "").replaceAll("\\|$", "").replace('|', ' ');
+            } else if ((m = HEADING.matcher(l)).matches()) {
                 l = m.group(2);
             } else if ((m = CHECKBOX.matcher(l)).matches()) {
                 l = ("x".equalsIgnoreCase(m.group(1)) ? "[x] " : "[ ] ") + m.group(2);
@@ -398,5 +449,128 @@ public class MarkdownRenderer {
         String r = out.toString();
         while (r.endsWith("\n\n")) r = r.substring(0, r.length() - 1);
         return r;
+    }
+
+    // ---------- v1.14：查看视图（保留源码，只加样式，可直接编辑） ----------
+    private static final class MdSize extends RelativeSizeSpan {
+        MdSize(float p) { super(p); }
+    }
+    private static final class MdStyle extends StyleSpan {
+        MdStyle(int s) { super(s); }
+    }
+    private static final class MdFg extends ForegroundColorSpan {
+        MdFg(int c) { super(c); }
+    }
+    private static final class MdBg extends BackgroundColorSpan {
+        MdBg(int c) { super(c); }
+    }
+    private static final class MdMono extends TypefaceSpan {
+        MdMono() { super("monospace"); }
+    }
+    private static final class MdStrike extends StrikethroughSpan {
+    }
+    private static final Pattern BOLD = Pattern.compile("\\*\\*([^*\\n]+)\\*\\*");
+    private static final Pattern STRIKE = Pattern.compile("~~([^~\\n]+)~~");
+    private static final Pattern INLINE_CODE = Pattern.compile("`([^`\\n]+)`");
+    private static final Pattern ITALIC = Pattern.compile("(?<!\\*)\\*([^*\\n]+)\\*(?!\\*)");
+    private static final Pattern MD_LINK = Pattern.compile("\\[([^\\]\\n]*)\\]\\(([^)\\n]+)\\)");
+    private static final int SP = Spannable.SPAN_EXCLUSIVE_EXCLUSIVE;
+
+    public static CharSequence styled(String md) {
+        SpannableStringBuilder sb = new SpannableStringBuilder(md == null ? "" : md);
+        styleInto(sb);
+        return sb;
+    }
+
+    /** 在已有字符序列上重刷样式（不改动文本，光标位置不受影响） */
+    public static void styleInto(Spannable sb) {
+        int n = sb.length();
+        for (MdSize x : sb.getSpans(0, n, MdSize.class)) sb.removeSpan(x);
+        for (MdStyle x : sb.getSpans(0, n, MdStyle.class)) sb.removeSpan(x);
+        for (MdFg x : sb.getSpans(0, n, MdFg.class)) sb.removeSpan(x);
+        for (MdBg x : sb.getSpans(0, n, MdBg.class)) sb.removeSpan(x);
+        for (MdMono x : sb.getSpans(0, n, MdMono.class)) sb.removeSpan(x);
+        for (MdStrike x : sb.getSpans(0, n, MdStrike.class)) sb.removeSpan(x);
+        String text = sb.toString();
+        int pos = 0;
+        boolean inCode = false;
+        for (String line : text.split("\n", -1)) {
+            int ls = pos;
+            int le = pos + line.length();
+            pos = le + 1;
+            if (le <= ls) continue;
+            String t = line.trim();
+            if (t.startsWith("```")) {
+                sb.setSpan(new MdMono(), ls, le, SP);
+                sb.setSpan(new MdFg(GRAY), ls, le, SP);
+                inCode = !inCode;
+                continue;
+            }
+            if (inCode) {
+                sb.setSpan(new MdMono(), ls, le, SP);
+                continue;
+            }
+            if (t.isEmpty()) continue;
+            int base = ls + (line.length() - t.length());
+            Matcher hm = HEADING.matcher(line);
+            if (hm.matches()) {
+                int lvl = hm.group(1).length();
+                float p = lvl <= 1 ? 1.6f : lvl == 2 ? 1.4f : lvl == 3 ? 1.25f : 1.12f;
+                sb.setSpan(new MdFg(GRAY), ls + hm.start(1), ls + hm.end(1), SP);
+                sb.setSpan(new MdSize(p), ls + hm.start(2), le, SP);
+                sb.setSpan(new MdStyle(Typeface.BOLD), ls + hm.start(2), le, SP);
+                markInline(sb, text, base, le);
+                continue;
+            }
+            Matcher m;
+            int pfx = -1;
+            if ((m = CHECKBOX.matcher(t)).matches()) pfx = le - m.group(2).length();
+            else if ((m = NUM.matcher(t)).matches()) pfx = le - m.group(2).length();
+            else if ((m = BULLET.matcher(t)).matches()) pfx = le - m.group(1).length();
+            else if (t.startsWith(">")) pfx = base + 1;
+            if (pfx > base && pfx <= le) sb.setSpan(new MdFg(GRAY), base, pfx, SP);
+            markInline(sb, text, base, le);
+        }
+    }
+
+    private static void markInline(Spannable sb, String text, int from, int to) {
+        if (to <= from) return;
+        String seg = text.substring(from, to);
+        Matcher m = MD_LINK.matcher(seg);
+        while (m.find()) {
+            int a = from + m.start(1), b = from + m.end(1);
+            if (b > a) sb.setSpan(new MdFg(LINK), a, b, SP);
+            sb.setSpan(new MdFg(GRAY), from + m.start(2), from + m.end(2), SP);
+        }
+        m = BOLD.matcher(seg);
+        while (m.find()) {
+            int a = from + m.start(1), b = from + m.end(1);
+            if (b > a) sb.setSpan(new MdStyle(Typeface.BOLD), a, b, SP);
+            sb.setSpan(new MdFg(GRAY), from + m.start(), from + m.end(), SP);
+        }
+        m = STRIKE.matcher(seg);
+        while (m.find()) {
+            int a = from + m.start(1), b = from + m.end(1);
+            if (b > a) sb.setSpan(new MdStrike(), a, b, SP);
+            sb.setSpan(new MdFg(GRAY), from + m.start(), from + m.end(), SP);
+        }
+        m = INLINE_CODE.matcher(seg);
+        while (m.find()) {
+            int a = from + m.start(1), b = from + m.end(1);
+            if (b > a) {
+                sb.setSpan(new MdMono(), a, b, SP);
+                sb.setSpan(new MdBg(CODE_BG), a, b, SP);
+            }
+            sb.setSpan(new MdFg(GRAY), from + m.start(), from + m.end(), SP);
+        }
+        m = ITALIC.matcher(seg);
+        while (m.find()) {
+            int a = from + m.start(1), b = from + m.end(1);
+            if (b > a) sb.setSpan(new MdStyle(Typeface.ITALIC), a, b, SP);
+            sb.setSpan(new MdFg(GRAY), from + m.start(), from + m.end(), SP);
+        }
+        for (int i = from; i < to; i++) {
+            if (text.charAt(i) == '|') sb.setSpan(new MdFg(GRAY), i, i + 1, SP);
+        }
     }
 }
