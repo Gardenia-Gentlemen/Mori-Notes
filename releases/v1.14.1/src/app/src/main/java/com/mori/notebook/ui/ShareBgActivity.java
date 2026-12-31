@@ -12,6 +12,7 @@ import com.mori.notebook.widget.CropBgView;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -37,6 +38,8 @@ import java.util.List;
 /** 分享图片前的背景页：导入图片 / 预设渐变 / 纯色，预览后再分享。 */
 public class ShareBgActivity extends BaseActivity {
     public static final String EXTRA_IDS = "note_ids";
+    /** true 时页面为「导出图片」：右上角变成保存，不拉起系统分享。 */
+    public static final String EXTRA_SAVE = "save";
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<Note> notes = new ArrayList<>();
     private final List<Bitmap> layers = new ArrayList<>();
@@ -49,12 +52,23 @@ public class ShareBgActivity extends BaseActivity {
     private TextView tvBgName;
     private ActivityResultLauncher<Intent> imagePicker;
     private View btnCrop;
+    private String pendingUri;
+    private ActivityResultLauncher<Intent> cropLauncher;
 
+    private boolean saveMode;
     /** 打开背景页，传入要分享的笔记 id。 */
     public static void launch(Context ctx, String... ids) {
+        open(ctx, false, ids);
+    }
+    /** 打开背景页的导出模式（右上角保存图片），传入要导出的笔记 id。 */
+    public static void launchSave(Context ctx, String... ids) {
+        open(ctx, true, ids);
+    }
+    private static void open(Context ctx, boolean save, String... ids) {
         if (ctx == null || ids == null || ids.length == 0) return;
         Intent i = new Intent(ctx, ShareBgActivity.class);
         i.putExtra(EXTRA_IDS, ids);
+        if (save) i.putExtra(EXTRA_SAVE, true);
         if (!(ctx instanceof android.app.Activity)) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(i);
     }
@@ -69,7 +83,13 @@ public class ShareBgActivity extends BaseActivity {
         setContentView(R.layout.activity_share_bg);
         MaterialToolbar toolbar = findViewById(R.id.toolbar);
         toolbar.setNavigationOnClickListener(v -> finish());
+        saveMode = getIntent().getBooleanExtra(EXTRA_SAVE, false);
         toolbar.inflateMenu(R.menu.menu_share_bg);
+        if (saveMode) {
+            toolbar.setTitle("导出图片");
+            android.view.MenuItem mi = toolbar.getMenu().findItem(R.id.action_share);
+            if (mi != null) mi.setTitle("保存");
+        }
         toolbar.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == R.id.action_share) {
                 doShare();
@@ -94,6 +114,18 @@ public class ShareBgActivity extends BaseActivity {
             finish();
             return;
         }
+        cropLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), r -> {
+                    String uri = pendingUri;
+                    pendingUri = null;
+                    if (uri == null) return;
+                    if (r.getResultCode() == RESULT_OK && r.getData() != null) {
+                        RectF rect = r.getData().getParcelableExtra(CropBgActivity.EXTRA_CROP);
+                        applyImage(uri, rect);
+                    } else if (!uri.equals(bg.imageUri)) {
+                        Gallery.deleteCopy(this, uri);
+                    }
+                });
         imagePicker = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), r -> {
                     Intent data = r.getData();
@@ -135,35 +167,30 @@ public class ShareBgActivity extends BaseActivity {
             btnCrop.setVisibility(bg.type == ShareBg.TYPE_IMAGE ? View.VISIBLE : View.GONE);
         }
     }
-    /** 弹取景框：拖动移动，双指缩放；existing 为 true 时用已有取景区域初始化。 */
+    /** 打开全屏取景页：拖动/缩放图片决定用哪一块；existing 为 true 时用已有取景区域初始化。 */
     private void showCrop(final String uri, final boolean existing) {
-        Bitmap b = CardBg.preview(this, uri);
-        if (b == null) {
+        if (CardBg.preview(this, uri) == null) {
             if (!existing) applyImage(uri, null);
             return;
         }
-        final CropBgView view = new CropBgView(this);
-        FrameLayout box = new FrameLayout(this);
-        box.setPadding(dp(16), 0, dp(16), 0);
-        int vh = Math.min(dp(360), Math.round(getResources().getDisplayMetrics().heightPixels * 0.45f));
-        box.addView(view, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, vh));
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.addView(box);
-        TextView tip = new TextView(this);
-        tip.setTextSize(12);
-        tip.setTextColor(0x99000000);
-        tip.setPadding(dp(16), dp(8), dp(16), 0);
-        tip.setText("拖动移动，双指缩放，确定后使用框内区域作为背景。");
-        wrap.addView(tip);
-        view.setBitmap(b, existing ? bg.crop() : null);
-        new MaterialAlertDialogBuilder(this)
-                .setTitle("选择图片区域")
-                .setView(wrap)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("确定", (d, w) -> applyImage(uri, view.getCropNorm()))
-                .show();
+        pendingUri = uri;
+        Intent i = new Intent(this, CropBgActivity.class);
+        i.putExtra(CropBgActivity.EXTRA_URI, uri);
+        i.putExtra(CropBgActivity.EXTRA_ASPECT, canvasAspect());
+        if (existing) i.putExtra(CropBgActivity.EXTRA_CROP, bg.crop());
+        cropLauncher.launch(i);
+    }
+    /** 导出画布（宽 / 高），取景框按它固定比例。 */
+    private float canvasAspect() {
+        int gap = layers.size() > 1 ? dp(16) : 0;
+        int width = 1;
+        int height = gap;
+        for (Bitmap b : layers) {
+            width = Math.max(width, b.getWidth());
+            height += b.getHeight() + gap;
+        }
+        if (width <= 0 || height <= 0) return 1f;
+        return width / (float) height;
     }
     /** 应用图片背景：rect 为取景区域（归一化），null 表示整张图。 */
     private void applyImage(String uri, android.graphics.RectF rect) {
@@ -405,7 +432,16 @@ public class ShareBgActivity extends BaseActivity {
                     Tips.show(this, "生成图片失败", Toast.LENGTH_SHORT);
                     return;
                 }
-                if (ns.size() == 1) {
+                String name = ns.size() == 1 ? fileName(ns.get(0))
+                        : "笔记合集_" + ns.size() + "条";
+                if (saveMode) {
+                    try {
+                        String path = com.mori.notebook.util.ExportUtils.saveBitmap(this, name, fout);
+                        Tips.show(this, "已导出到 " + path, Toast.LENGTH_LONG);
+                    } catch (Exception e) {
+                        Tips.show(this, "导出失败：" + e.getMessage(), Toast.LENGTH_SHORT);
+                    }
+                } else if (ns.size() == 1) {
                     Note n = ns.get(0);
                     ShareUtils.shareBitmap(this, fout, fileName(n),
                             n.title == null ? "" : n.title, "分享笔记图片");
@@ -415,5 +451,31 @@ public class ShareBgActivity extends BaseActivity {
                 }
             });
         }).start();
+    }
+
+    /**
+     * 退出分享 / 导出图片页时清空导入的背景图：删掉私有副本，回到预设背景。
+     * 只在用户离开页面（走 finish）时执行；系统重建、切后台不会触发。
+     */
+    @Override
+    public void finish() {
+        clearImportedImage();
+        super.finish();
+    }
+    /** 清空导入的图片背景（预设 / 纯色保留）。 */
+    private void clearImportedImage() {
+        if (bg == null || bg.type != ShareBg.TYPE_IMAGE || notes.isEmpty()) return;
+        String uri = bg.imageUri;
+        bg.type = ShareBg.TYPE_PRESET;
+        bg.preset = 0;
+        bg.color = 0xFFFFFFFF;
+        bg.imageUri = "";
+        bg.cropL = 0f;
+        bg.cropT = 0f;
+        bg.cropR = 1f;
+        bg.cropB = 1f;
+        bg.save(this);
+        Gallery.deleteCopy(this, uri);
+        CardBg.clear();
     }
 }

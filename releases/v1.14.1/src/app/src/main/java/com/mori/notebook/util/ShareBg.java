@@ -153,13 +153,12 @@ public final class ShareBg {
                     canvas.drawColor(0xFFFFFFFF);
                     return;
                 }
-                float s = w / (float) src.width();
+                // 取景框与导出画布同比例，直接把取景区域铺满整张画布。
+                float s = Math.max(w / (float) src.width(), h / (float) src.height());
+                int dw = Math.max(1, Math.round(src.width() * s));
                 int dh = Math.max(1, Math.round(src.height() * s));
-                Rect dst = new Rect();
-                for (int y = 0; y < h; y += dh) {
-                    dst.set(0, y, w, y + dh);
-                    canvas.drawBitmap(bmp, src, dst, null);
-                }
+                Rect dst = new Rect((w - dw) / 2, (h - dh) / 2, (w - dw) / 2 + dw, (h - dh) / 2 + dh);
+                canvas.drawBitmap(bmp, src, dst, null);
                 canvas.drawColor(0x99000000);
                 return;
             }

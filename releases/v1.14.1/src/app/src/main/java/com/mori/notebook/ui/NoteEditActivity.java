@@ -429,13 +429,8 @@ public class NoteEditActivity extends BaseActivity {
     }
 
     private void exportImage() {
-        try {
-            Bitmap bmp = ExportUtils.renderMarkdown(this, et.getText().toString(), 1080);
-            String path = ExportUtils.saveBitmap(this, defaultName(), bmp);
-            com.mori.notebook.util.Tips.show(this, "已导出到 " + path, Toast.LENGTH_LONG);
-        } catch (Exception e) {
-            com.mori.notebook.util.Tips.show(this, "生成图片失败：" + e.getMessage(), Toast.LENGTH_SHORT);
-        }
+        saveNote();
+        ShareBgActivity.launchSave(this, note.id);
     }
 
     private String defaultName() {

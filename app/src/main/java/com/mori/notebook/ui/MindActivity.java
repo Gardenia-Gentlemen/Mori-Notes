@@ -200,16 +200,7 @@ public class MindActivity extends BaseActivity {
     }
 
     private void exportImage() {
-        try {
-            Bitmap bmp = mindMap.drawToBitmap(1080);
-            String name = note.title == null || note.title.trim().isEmpty() ? "思维笔记" : note.title.trim();
-            name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
-            if (name.length() > 30) name = name.substring(0, 30);
-            String path = ExportUtils.saveBitmap(this, name, bmp);
-            com.mori.notebook.util.Tips.show(this, "已导出到 " + path, Toast.LENGTH_LONG);
-        } catch (Exception e) {
-            com.mori.notebook.util.Tips.show(this, "导出失败：" + e.getMessage(), Toast.LENGTH_SHORT);
-        }
+        ShareBgActivity.launchSave(this, note.id);
     }
 
     private EditText input(String hint) {
