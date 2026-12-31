@@ -144,10 +144,30 @@ public class ShareBgActivity extends BaseActivity {
         }
         final CropBgView view = new CropBgView(this);
         FrameLayout box = new FrameLayout(this);
-        box.setPadding(dp(16), 0, dp(16), 0);
-        int vh = Math.min(dp(360), Math.round(getResources().getDisplayMetrics().heightPixels * 0.45f));
-        box.addView(view, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, vh));
+        // 取景框按导出画布比例固定，框里就是导出后的背景。
+        float aspect = canvasAspect();
+        int availW = Math.max(dp(120), getResources().getDisplayMetrics().widthPixels - dp(96));
+        int availH = Math.min(dp(400), Math.round(getResources().getDisplayMetrics().heightPixels * 0.5f));
+        int fw = availW;
+        int fh = Math.round(availW / aspect);
+        if (fh > availH) {
+            fh = availH;
+            fw = Math.round(fh * aspect);
+        }
+        fw = Math.max(dp(72), Math.min(availW, fw));
+        fh = Math.max(dp(72), Math.min(availH, fh));
+        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(fw, fh);
+        flp.gravity = Gravity.CENTER_HORIZONTAL;
+        box.addView(view, flp);
+        View border = new View(this);
+        android.graphics.drawable.GradientDrawable gd =
+                new android.graphics.drawable.GradientDrawable();
+        gd.setColor(0x00000000);
+        gd.setStroke(dp(2), 0x801C1B1F);
+        border.setBackground(gd);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(fw, fh);
+        blp.gravity = Gravity.CENTER_HORIZONTAL;
+        box.addView(border, blp);
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.addView(box);
@@ -155,7 +175,7 @@ public class ShareBgActivity extends BaseActivity {
         tip.setTextSize(12);
         tip.setTextColor(0x99000000);
         tip.setPadding(dp(16), dp(8), dp(16), 0);
-        tip.setText("拖动移动，双指缩放，确定后使用框内区域作为背景。");
+        tip.setText("框内就是导出后的效果：拖动移动图片、双指缩放，确定后使用框内这一块。");
         wrap.addView(tip);
         view.setBitmap(b, existing ? bg.crop() : null);
         new MaterialAlertDialogBuilder(this)
@@ -164,6 +184,18 @@ public class ShareBgActivity extends BaseActivity {
                 .setNegativeButton("取消", null)
                 .setPositiveButton("确定", (d, w) -> applyImage(uri, view.getCropNorm()))
                 .show();
+    }
+    /** 导出画布（宽 / 高），取景框按它固定比例。 */
+    private float canvasAspect() {
+        int gap = layers.size() > 1 ? dp(16) : 0;
+        int width = 1;
+        int height = gap;
+        for (Bitmap b : layers) {
+            width = Math.max(width, b.getWidth());
+            height += b.getHeight() + gap;
+        }
+        if (width <= 0 || height <= 0) return 1f;
+        return width / (float) height;
     }
     /** 应用图片背景：rect 为取景区域（归一化），null 表示整张图。 */
     private void applyImage(String uri, android.graphics.RectF rect) {
