@@ -65,7 +65,7 @@ public class MindActivity extends BaseActivity {
                 return true;
             }
             if (item.getItemId() == R.id.action_share) {
-                ShareUtils.shareAsImage(this, note);
+                ShareBgActivity.launch(this, note.id);
                 return true;
             }
             if (item.getItemId() == R.id.action_export) {

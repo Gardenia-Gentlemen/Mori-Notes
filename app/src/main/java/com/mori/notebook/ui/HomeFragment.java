@@ -494,7 +494,7 @@ public class HomeFragment extends Fragment {
                             com.mori.notebook.util.Tips.show(requireContext(), "已设为隐私笔记，主页下拉可进入", Toast.LENGTH_LONG);
                             break;
                         case 5:
-                            ShareUtils.shareAsImage(requireActivity(), note);
+                            ShareBgActivity.launch(requireContext(), note.id);
                             break;
                         case 6:
                             new MaterialAlertDialogBuilder(requireContext())
@@ -635,7 +635,9 @@ public class HomeFragment extends Fragment {
             toast("请先选择笔记");
             return;
         }
-        ShareUtils.shareNotesAsImage(requireContext(), notes);
+        String[] ids = new String[notes.size()];
+        for (int i = 0; i < notes.size(); i++) ids[i] = notes.get(i).id;
+        ShareBgActivity.launch(requireContext(), ids);
         exitSelection();
     }
 

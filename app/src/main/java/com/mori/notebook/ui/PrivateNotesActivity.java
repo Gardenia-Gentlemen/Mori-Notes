@@ -317,7 +317,7 @@ public class PrivateNotesActivity extends BaseActivity {
                         reload();
                         com.mori.notebook.util.Tips.show(this, "已移出隐私笔记", Toast.LENGTH_SHORT);
                     } else if (which == 2) {
-                        ShareUtils.shareAsImage(this, note);
+                        ShareBgActivity.launch(this, note.id);
                     } else if (which == 3) {
                         new MaterialAlertDialogBuilder(this)
                                 .setMessage("删除这条笔记？将移入回收站，10 天后自动销毁。")

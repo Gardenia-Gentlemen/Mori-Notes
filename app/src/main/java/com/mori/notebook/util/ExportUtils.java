@@ -69,13 +69,24 @@ public final class ExportUtils {
     }
 
     public static Bitmap renderMarkdown(Context ctx, String markdown, int widthPx) {
+        return renderMarkdownCore(ctx, markdown, widthPx, 0xFF1C1B1F, 0xFFFFFFFF);
+    }
+
+    /** 透明底的正文图层，文字颜色可指定，用于叠加分享背景。 */
+    public static Bitmap renderMarkdownLayer(Context ctx, String markdown, int widthPx, int textColor) {
+        return renderMarkdownCore(ctx, markdown, widthPx, textColor, 0);
+    }
+
+    /** bgColor 为 0 时画布透明，只画文字。 */
+    private static Bitmap renderMarkdownCore(Context ctx, String markdown, int widthPx,
+                                             int textColor, int bgColor) {
         TextView tv = new TextView(ctx);
         int pad = (int) (20 * ctx.getResources().getDisplayMetrics().density);
         tv.setPadding(pad, pad, pad, pad);
         tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15f);
         tv.setTypeface(android.graphics.Typeface.DEFAULT);
-        tv.setTextColor(0xFF1C1B1F);
-        tv.setBackgroundColor(0xFFFFFFFF);
+        tv.setTextColor(textColor);
+        tv.setBackgroundColor(bgColor == 0 ? android.graphics.Color.TRANSPARENT : bgColor);
         tv.setText(MarkdownRenderer.render(markdown == null ? "" : markdown));
         int wSpec = View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY);
         int hSpec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
@@ -85,7 +96,7 @@ public final class ExportUtils {
         tv.layout(0, 0, w, h);
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
-        canvas.drawColor(0xFFFFFFFF);
+        if (bgColor != 0) canvas.drawColor(bgColor);
         tv.draw(canvas);
         return bmp;
     }

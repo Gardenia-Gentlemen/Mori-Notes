@@ -363,7 +363,7 @@ public class NoteEditActivity extends BaseActivity {
                 .setTitle("分享笔记")
                 .setItems(new String[]{"分享图片", "分享 Markdown 文本", "分享纯文本"}, (d, which) -> {
                     if (which == 0) {
-                        ShareUtils.shareAsImage(this, note);
+                        ShareBgActivity.launch(this, note.id);
                     } else if (which == 1) {
                         ShareUtils.shareAsMarkdown(this, note);
                     } else {

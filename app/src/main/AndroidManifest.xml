@@ -85,6 +85,9 @@
             android:name="com.mori.notebook.ui.PreviewActivity"
             android:parentActivityName=".MainActivity" />
         <activity
+            android:name="com.mori.notebook.ui.ShareBgActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
             android:name="com.mori.notebook.ui.MindActivity"
             android:parentActivityName=".MainActivity" />
         <activity

@@ -58,14 +58,56 @@ public final class ShareUtils {
         return t;
     }
 
-    public static Bitmap renderNote(Context ctx, Note note) {
+    private static int noteWidth(Context ctx) {
         int width = Math.min(ctx.getResources().getDisplayMetrics().widthPixels - dp(ctx, 32), dp(ctx, 720));
-        width = Math.max(width, dp(ctx, 320));
+        return Math.max(width, dp(ctx, 320));
+    }
+
+    public static Bitmap renderNote(Context ctx, Note note) {
+        int width = noteWidth(ctx);
         if (note.type == 1) {
             List<MindNode> roots = MindNode.parse(note.content);
             return ExportUtils.renderMind(ctx, roots, width);
         }
         return ExportUtils.renderMarkdown(ctx, note.content, width);
+    }
+
+    /** 单条笔记的内容图层：普通笔记透明底（文字颜色可指定），思维导图保留自身底色。 */
+    public static Bitmap renderNoteLayer(Context ctx, Note note, int textColor) {
+        int width = noteWidth(ctx);
+        if (note.type == 1) {
+            List<MindNode> roots = MindNode.parse(note.content);
+            return ExportUtils.renderMind(ctx, roots, width);
+        }
+        return ExportUtils.renderMarkdownLayer(ctx, note.content, width, textColor);
+    }
+
+    /** 把若干内容图层按背景铺成一张图；bg 为 null 时用旧的浅灰底。 */
+    public static Bitmap compose(Context ctx, List<Bitmap> parts, ShareBg bg) {
+        int gap = parts.size() > 1 ? dp(ctx, 16) : 0;
+        int width = 1;
+        for (Bitmap b : parts) width = Math.max(width, b.getWidth());
+        int height = gap;
+        for (Bitmap b : parts) height += b.getHeight() + gap;
+        height = Math.max(height, 1);
+        Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        if (bg == null) canvas.drawColor(0xFFEFEFF3);
+        else bg.draw(ctx, canvas, width, height);
+        int y = gap;
+        for (Bitmap b : parts) {
+            canvas.drawBitmap(b, (width - b.getWidth()) / 2f, y, null);
+            y += b.getHeight() + gap;
+        }
+        return out;
+    }
+
+    /** 单条笔记按指定背景渲染成分享图。 */
+    public static Bitmap renderNote(Context ctx, Note note, ShareBg bg) {
+        if (bg == null) return renderNote(ctx, note);
+        List<Bitmap> parts = new java.util.ArrayList<>();
+        parts.add(renderNoteLayer(ctx, note, bg.textColor()));
+        return compose(ctx, parts, bg);
     }
 
     /** 分享为 Markdown 文本（保留原始语法） */
@@ -161,24 +203,33 @@ public final class ShareUtils {
                 shareAsImage(ctx, notes.get(0));
                 return;
             }
-            int gap = dp(ctx, 16);
-            int width = 0;
-            Bitmap[] parts = new Bitmap[notes.size()];
-            for (int i = 0; i < notes.size(); i++) {
-                parts[i] = renderNote(ctx, notes.get(i));
-                width = Math.max(width, parts[i].getWidth());
-            }
-            int height = gap;
-            for (Bitmap b : parts) height += b.getHeight() + gap;
-            Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(out);
-            canvas.drawColor(0xFFEFEFF3);
-            int y = gap;
-            for (Bitmap b : parts) {
-                canvas.drawBitmap(b, (width - b.getWidth()) / 2f, y, null);
-                y += b.getHeight() + gap;
-            }
+            List<Bitmap> parts = new java.util.ArrayList<>();
+            for (Note n : notes) parts.add(renderNote(ctx, n));
+            Bitmap out = compose(ctx, parts, null);
             shareBitmap(ctx, out, "笔记合集_" + notes.size() + "条", "笔记合集", "分享笔记图片");
+        } catch (Exception e) {
+            com.mori.notebook.util.Tips.show(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT);
+        }
+    }
+
+    /** 分享一条或多条笔记为图片，背景由背景页决定。 */
+    public static void shareNotesWithBg(Context ctx, List<Note> notes, ShareBg bg) {
+        if (notes == null || notes.isEmpty()) {
+            com.mori.notebook.util.Tips.show(ctx, "没有可分享的内容", Toast.LENGTH_SHORT);
+            return;
+        }
+        try {
+            List<Bitmap> parts = new java.util.ArrayList<>();
+            for (Note n : notes) {
+                parts.add(renderNoteLayer(ctx, n, bg == null ? 0xFF1C1B1F : bg.textColor()));
+            }
+            Bitmap out = compose(ctx, parts, bg);
+            if (notes.size() == 1) {
+                Note n = notes.get(0);
+                shareBitmap(ctx, out, safeName(n), n.title == null ? "" : n.title, "分享笔记图片");
+            } else {
+                shareBitmap(ctx, out, "笔记合集_" + notes.size() + "条", "笔记合集", "分享笔记图片");
+            }
         } catch (Exception e) {
             com.mori.notebook.util.Tips.show(ctx, "分享失败：" + e.getMessage(), Toast.LENGTH_SHORT);
         }
